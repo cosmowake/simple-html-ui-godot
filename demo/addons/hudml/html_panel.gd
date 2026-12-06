@@ -45,6 +45,7 @@ var _elements := {} # node key -> WeakRef of HtmlElement, so that the same eleme
 var _data := {}
 var _bindings := {} # name in _data -> Array of [HtmlElement, target]
 var _bindings_are_known := false
+var _timer: Timer # for hot reload
 var _stamps := {} # file -> when it was changed and its size
 
 func _init() -> void:
@@ -64,22 +65,21 @@ func _enter_tree() -> void:
 		return
 	get_viewport().size_changed.connect(_native.check_scale)
 	if Engine.is_editor_hint() or OS.has_feature("editor"):
-		var timer := Timer.new()
-		timer.name = "HotReload"
-		timer.wait_time = _SECONDS_BETWEEN_CHECKS
-		timer.autostart = true
-		timer.ignore_time_scale = true
-		timer.process_mode = Node.PROCESS_MODE_ALWAYS
-		timer.timeout.connect(_check_files)
-		add_child(timer, false, INTERNAL_MODE_BACK)
+		_timer = Timer.new()
+		_timer.wait_time = _SECONDS_BETWEEN_CHECKS
+		_timer.ignore_time_scale = true
+		_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		_timer.timeout.connect(_check_files)
+		add_child(_timer, false, INTERNAL_MODE_BACK)
+		_timer.start() # not autostart: that does nothing in a scene that is being edited
 
 func _exit_tree() -> void:
 	if not _native:
 		return
 	get_viewport().size_changed.disconnect(_native.check_scale)
-	for child in get_children(true):
-		if child is Timer and child.name == &"HotReload":
-			child.queue_free()
+	if _timer:
+		_timer.queue_free()
+		_timer = null
 
 func _get_configuration_warnings() -> PackedStringArray:
 	if source.is_empty():

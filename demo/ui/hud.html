@@ -29,7 +29,7 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .skill { position: relative; width: 52px; height: 52px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; transition: transform .15s; }
 .skill:hover { transform: scale(1.08); } .key { position: absolute; left: 5px; top: 2px; font-size: 11px; opacity: .8; } .cd { font-size: 18px; font-weight: bold; }
 </style></head><body>
-<section class="panel vitals"><h2>Состояние</h2><div class="bar hp"><div class="fill" id="hp-fill" style="width:72%"></div><span class="val" id="hp-val">72 / 100</span></div>
+<section class="panel vitals"><h2>Состояние</h2><div class="bar hp"><div class="fill" id="hp-fill" data-bind="style.width: hp_width" style="width:72%"></div><span class="val" id="hp-val" data-bind="hp">72 / 100</span></div>
 <div class="bar mp"><div class="fill" id="mp-fill" style="width:45%"></div><span class="val" id="mp-val">45 / 100</span></div>
 <div class="bar st"><div class="fill" id="st-fill" style="width:90%"></div><span class="val" id="st-val">90 / 100</span></div></section>
 <section class="panel quests"><h2>Задания</h2><ul><li class="quest"><span class="dot"></span><span class="qt">Найти старый маяк</span><span class="qp">0/1</span></li>
