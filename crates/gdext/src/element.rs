@@ -1,13 +1,15 @@
-use blitz_dom::{BaseDocument, LocalName, NodeId, QualName, ns};
-use blitz_html::HtmlDocument;
-use godot::{obj::InstanceId, prelude::*};
+use blitz_dom::{
+    BaseDocument, BoundingRect, HtmlParserProvider, LocalName, NodeId, QualName, ScrollBehavior, ScrollLogicalPosition, ns,
+};
+use blitz_html::{HtmlDocument, HtmlProvider};
+use godot::{classes::Time, obj::InstanceId, prelude::*};
 
-use crate::panel::HtmlPanel;
+use crate::{files, panel::HtmlPanel};
 
-/// A link to one element of a page. Safe to keep: once the element or its page is gone, reading
+/// A link to one element of a page; games use a script around it, `HtmlElement`. Safe to keep: once the element or its page is gone, reading
 /// gives empty values and writing does nothing.
 #[derive(GodotClass)]
-#[class(no_init, base = RefCounted)]
+#[class(no_init, base = RefCounted, rename = HtmlElementNative, internal)]
 pub struct HtmlElement {
     panel: InstanceId,
     page: usize,
@@ -58,6 +60,36 @@ impl HtmlElement {
         }
         f(doc);
         panel.wake();
+    }
+
+    /// Works on an up-to-date layout.
+    fn with_layout<R>(&self, f: impl FnOnce(&mut HtmlDocument) -> R) -> Option<R> {
+        let mut panel = self.panel()?;
+        let mut panel = panel.bind_mut();
+        let doc = panel.document_mut(self.page)?;
+        doc.get_node(self.node)?;
+        doc.resolve(Time::singleton().get_ticks_usec() as f64 / 1e6);
+        Some(f(doc))
+    }
+
+    fn find<R>(&self, selector: &GString, f: impl FnOnce(&BaseDocument, &str) -> Result<R, ()>) -> Option<R> {
+        match self.read(|doc| Some(f(doc, &selector.to_string())))? {
+            Ok(found) => Some(found),
+            Err(()) => {
+                godot_error!("HtmlElement: bad selector: {selector}");
+                None
+            }
+        }
+    }
+
+    fn forget_styles(&self) {
+        if let Some(mut panel) = self.panel() {
+            panel.bind_mut().forget_styles(self.node);
+        }
+    }
+
+    fn link(&self, node: NodeId) -> Gd<Self> {
+        Self::create(self.panel, self.page, node)
     }
 
     fn attr(&self, name: &str) -> Option<String> {
@@ -124,6 +156,9 @@ impl HtmlElement {
     fn set_attr(&self, name: GString, value: GString) {
         let (name, value) = (name.to_string(), value.to_string());
         if self.attr(&name).as_deref() != Some(&value) {
+            if name == "style" {
+                self.forget_styles();
+            }
             self.write(|doc| doc.mutate().set_attribute(self.node, attr_name(&name), &value));
         }
     }
@@ -132,6 +167,9 @@ impl HtmlElement {
     fn remove_attr(&self, name: GString) {
         let name = name.to_string();
         if self.attr(&name).is_some() {
+            if name == "style" {
+                self.forget_styles();
+            }
             self.write(|doc| doc.mutate().clear_attribute(self.node, attr_name(&name)));
         }
     }
@@ -164,16 +202,123 @@ impl HtmlElement {
 
     #[func]
     fn set_style(&self, name: GString, value: GString) {
-        self.write(|doc| doc.mutate().set_style_property(self.node, &name.to_string(), &value.to_string()));
+        let (name, value) = (name.to_string(), value.to_string());
+        let Some(mut panel) = self.panel().filter(|_| self.is_valid()) else { return };
+        if !panel.bind_mut().style_is_new(self.node, &name, &value) {
+            return;
+        }
+        if files::is_checking() {
+            for p in hudml_core::css::problems(&format!("a {{ {name}: {value} }}")) {
+                godot_warn!("HtmlElement.set_style: {}", p.message);
+            }
+        }
+        self.write(|doc| doc.mutate().set_style_property(self.node, &name, &value));
     }
 
     #[func]
     fn remove_style(&self, name: GString) {
+        self.forget_styles();
         self.write(|doc| doc.mutate().remove_style_property(self.node, &name.to_string()));
     }
 
+    /// Replaces everything inside the element.
     #[func]
     fn set_inner_html(&self, html: GString) {
         self.write(|doc| doc.mutate().set_inner_html(self.node, &html.to_string()));
+    }
+
+    /// Adds to what is inside the element.
+    #[func]
+    fn append_html(&self, html: GString) {
+        self.write(|doc| HtmlProvider.parse_inner_html(&mut doc.mutate(), self.node, &html.to_string()));
+    }
+
+    /// Takes the element out of the page for good.
+    #[func]
+    fn remove(&self) {
+        self.write(|doc| {
+            doc.mutate().remove_and_drop_node(self.node);
+        });
+    }
+
+    /// False once the element or its page is gone.
+    #[func]
+    fn is_valid(&self) -> bool {
+        self.read(|_| Some(())).is_some()
+    }
+
+    /// Different for every element of a page.
+    #[func]
+    fn get_key(&self) -> i64 {
+        self.node.as_u64() as i64
+    }
+
+    #[func]
+    fn has_attr(&self, name: GString) -> bool {
+        self.attr(&name.to_string()).is_some()
+    }
+
+    #[func]
+    fn query(&self, selector: GString) -> Option<Gd<Self>> {
+        let found = self.find(&selector, |doc, s| doc.query_selector_in(self.node, s).map_err(drop))??;
+        Some(self.link(found))
+    }
+
+    #[func]
+    fn query_all(&self, selector: GString) -> Array<Gd<Self>> {
+        let found = self.find(&selector, |doc, s| doc.query_selector_all_in(self.node, s).map_err(drop));
+        found.unwrap_or_default().iter().map(|&n| self.link(n)).collect()
+    }
+
+    /// The nearest element that matches, starting with this one and going outward.
+    #[func]
+    fn closest(&self, selector: GString) -> Option<Gd<Self>> {
+        let found = self.find(&selector, |doc, s| {
+            let matching = doc.query_selector_all(s).map_err(drop)?;
+            let outward = std::iter::successors(Some(self.node), |&n| doc.get_node(n)?.parent);
+            Ok(outward.into_iter().find(|n| matching.contains(n)))
+        })??;
+        Some(self.link(found))
+    }
+
+    /// Where the element is inside the panel.
+    #[func]
+    fn get_rect(&self) -> Rect2 {
+        let rect = self.with_layout(|doc| doc.get_client_bounding_rect(self.node)).flatten();
+        rect.map_or(Rect2::default(), rect2)
+    }
+
+    /// Scrolls whatever the element is in until it can be seen.
+    #[func]
+    fn scroll_into_view(&self) {
+        self.with_layout(|doc| {
+            let outward: Vec<NodeId> = std::iter::successors(doc.get_node(self.node).and_then(|n| n.parent), |&n| doc.get_node(n)?.parent).collect();
+            for scroller in outward {
+                let (Some(view), Some(target)) = (doc.get_client_bounding_rect(scroller), doc.get_client_bounding_rect(self.node)) else { continue };
+                let x = distance(view.x, view.width, target.x, target.width);
+                let y = distance(view.y, view.height, target.y, target.height);
+                // Does nothing if this is not something that scrolls.
+                doc.scroll_by(scroller, x, y, ScrollBehavior::Instant);
+            }
+            let nearest = ScrollLogicalPosition::Nearest;
+            doc.scroll_into_view(self.node, ScrollBehavior::Instant, nearest, nearest);
+        });
+        if let Some(mut panel) = self.panel() {
+            panel.bind_mut().wake();
+        }
+    }
+}
+
+fn rect2(r: BoundingRect) -> Rect2 {
+    Rect2::new(Vector2::new(r.x as f32, r.y as f32), Vector2::new(r.width as f32, r.height as f32))
+}
+
+/// How far to scroll so that the target is in view.
+fn distance(view: f64, view_size: f64, target: f64, target_size: f64) -> f64 {
+    let (before, after) = (target - view, target + target_size - view - view_size);
+    if before < 0.0 {
+        before
+    } else {
+        after.clamp(0.0, before)
     }
 }

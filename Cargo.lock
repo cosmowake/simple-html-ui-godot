@@ -793,9 +793,12 @@ name = "hudml-core"
 version = "0.0.1"
 dependencies = [
  "anyrender",
+ "cssparser",
  "lyon_tessellation",
  "peniko",
  "skrifa",
+ "stylo",
+ "url",
 ]
 
 [[package]]

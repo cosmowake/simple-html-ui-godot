@@ -1,36 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 # End-to-end check of HtmlPanel. Exit code 1 if anything fails.
 
-var view: SubViewport
-var failed := 0
-var passed := 0
-var panel: Variant # not HtmlPanel: a missing method must fail the test, not the script
-var events: Array = []
-
-func _initialize() -> void:
-	# Not the window: the real mouse would interfere, and macOS stops drawing windows that are covered.
-	view = SubViewport.new()
-	view.size = Vector2i(400, 300)
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(view)
-	view.notify_mouse_entered()
-	RenderingServer.set_default_clear_color(Color.BLACK)
-	panel = ClassDB.instantiate("HtmlPanel")
-	panel.size = Vector2(400, 300)
-	view.add_child(panel)
-	for m in ["load_file", "load_html", "query", "query_all"]:
-		if not panel.has_method(m):
-			_check("HtmlPanel.%s exists" % m, false)
-	var finished := false
-	if failed == 0:
-		finished = await _run()
-	if not finished:
-		_check("the test ran to its end", false)
-	print("%d passed, %d failed" % [passed, failed])
-	quit(1 if failed else 0)
-
 func _run() -> bool:
-	panel.dom_event.connect(func(type: StringName, el: Variant) -> void: events.append([type, el.id]))
+	panel.dom_event.connect(func(type: StringName, el: HtmlElement, _detail: Dictionary) -> void: events.append([type, el.id]))
 	_check("load_file succeeds", panel.load_file("res://tests/pages/basic.html"))
 	await _frames(5)
 	var img := await _shot()
@@ -46,7 +18,7 @@ func _run() -> bool:
 	_pixel(img, "list content clipped", Vector2i(250, 230), Color.BLACK)
 
 	await _frames(10)
-	_check("idle page does not process", not panel.is_processing())
+	_check("idle page does not process", _is_idle())
 
 	var label: Variant = panel.query("#label")
 	_check("query finds an element", label != null and label.id == "label")
@@ -105,7 +77,7 @@ func _run() -> bool:
 	await _wait(0.8)
 	_check("transition ends", _run_length(await _shot(), 30) == 100, str(_run_length(await _shot(), 30)))
 	await _frames(10)
-	_check("idle again after the transition", not panel.is_processing())
+	_check("idle again after the transition", _is_idle())
 
 	await _wheel(Vector2(250, 190), MOUSE_BUTTON_WHEEL_DOWN, 3)
 	await _wait(0.5)
@@ -120,69 +92,3 @@ func _run() -> bool:
 	_check("elements of the old page are dead, not crashing", label.text == "")
 	_check("missing file is reported", not panel.load_file("res://tests/pages/missing.html"))
 	return true
-
-func _check(name: String, ok: bool, info := "") -> void:
-	if ok:
-		passed += 1
-	else:
-		failed += 1
-		print("FAIL  ", name, "  ", info)
-
-func _near(a: Color, b: Color) -> bool:
-	return absf(a.r - b.r) < 0.06 and absf(a.g - b.g) < 0.06 and absf(a.b - b.b) < 0.06
-
-func _pixel(img: Image, name: String, at: Vector2i, want: Color) -> void:
-	var got := img.get_pixelv(at)
-	_check(name, _near(got, want), "pixel %s is %s, want %s" % [at, got.to_html(false), want.to_html(false)])
-
-func _ink(img: Image, r: Rect2i) -> int:
-	var n := 0
-	for y in range(r.position.y, r.end.y):
-		for x in range(r.position.x, r.end.x):
-			n += int(img.get_pixel(x, y).v > 0.3)
-	return n
-
-func _run_length(img: Image, y: int) -> int:
-	var n := 0
-	while _near(img.get_pixel(200 + n, y), Color.MAGENTA):
-		n += 1
-	return n
-
-func _frames(n: int) -> void:
-	for i in n:
-		await process_frame
-
-func _wait(seconds: float) -> void:
-	await create_timer(seconds).timeout
-
-func _shot() -> Image:
-	await process_frame
-	RenderingServer.force_draw(false)
-	return view.get_texture().get_image()
-
-func _move(to: Vector2) -> void:
-	var e := InputEventMouseMotion.new()
-	e.position = to
-	e.global_position = to
-	view.push_input(e, true)
-	await _frames(3)
-
-func _click(at: Vector2) -> void:
-	for down: bool in [true, false]:
-		await _button(at, MOUSE_BUTTON_LEFT, down)
-
-func _wheel(at: Vector2, button: MouseButton, times: int) -> void:
-	await _move(at)
-	for i in times:
-		await _button(at, button, true)
-		await _button(at, button, false)
-
-func _button(at: Vector2, button: MouseButton, down: bool) -> void:
-	var e := InputEventMouseButton.new()
-	e.position = at
-	e.global_position = at
-	e.button_index = button
-	e.button_mask = (MOUSE_BUTTON_MASK_LEFT if down and button == MOUSE_BUTTON_LEFT else 0) as MouseButtonMask
-	e.pressed = down
-	view.push_input(e, true)
-	await _frames(2)

@@ -7,7 +7,7 @@ var hp := 72
 func _ready() -> void:
 	hud.dom_event.connect(_on_dom_event)
 
-func _on_dom_event(type: StringName, element: HtmlElement) -> void:
+func _on_dom_event(type: StringName, element: HtmlElement, _detail: Dictionary) -> void:
 	if type != &"click":
 		return
 	if element.has_class("slot"):

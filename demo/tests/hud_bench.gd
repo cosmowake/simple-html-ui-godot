@@ -18,7 +18,7 @@ func _initialize() -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(ProjectSettings.globalize_path("res://").path_join("../tests/pages/hud_godot.png"))
-	print("draw calls: ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  idle: ", not panel.is_processing())
+	print("draw calls: ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  idle: ", not panel.get_child(0, true).is_processing())
 	var hp: Variant = panel.query("#hp-val")
 	var fill: Variant = panel.query("#hp-fill")
 	var slot: Variant = panel.query(".slot")
@@ -39,7 +39,7 @@ func _measure(panel: HtmlPanel, name: String, change: Callable) -> void:
 		await process_frame
 		if i < 40:
 			continue
-		var p: Vector3 = panel.get_timings() if panel.is_processing() else Vector3.ZERO
+		var p: Vector3 = panel.get_timings() if panel.get_child(0, true).is_processing() else Vector3.ZERO
 		updates += int(p != Vector3.ZERO)
 		total.append(p.x + p.y + p.z)
 		for k in 3:

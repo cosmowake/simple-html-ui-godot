@@ -51,7 +51,7 @@ func _view() -> SubViewport:
 	return view
 
 func _panel(view: SubViewport) -> Variant:
-	var panel: Variant = ClassDB.instantiate("HtmlPanel")
+	var panel: Variant = HtmlPanel.new()
 	panel.size = SIZE
 	view.add_child(panel)
 	panel.load_file("res://ui/hud.html")

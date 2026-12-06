@@ -1,16 +1,17 @@
 use std::{
+    collections::HashMap,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
-use blitz_dom::{DocumentConfig, EventDriver, EventHandler, Document, NodeId};
+use blitz_dom::{Document, DocumentConfig, EventDriver, EventHandler, LocalName, NodeId};
 use blitz_html::{HtmlDocument, HtmlProvider};
 use blitz_traits::{
     events::{
-        BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, DomEvent, EventState,
+        BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, DomEvent, DomEventData, EventState,
         MouseEventButton, MouseEventButtons, PointerCoords, UiEvent,
     },
     shell::{ColorScheme, ShellProvider, Viewport},
@@ -47,16 +48,22 @@ struct Page {
     doc: HtmlDocument,
     scene: SceneBuilder,
     viewport: (u32, u32, f32),
+    /// Files it was made from.
+    files: Arc<Mutex<Vec<String>>>,
+    /// Set from GDScript, to notice when nothing would change.
+    styles: HashMap<(NodeId, String), String>,
 }
 
-/// Shows an HTML page.
+/// Shows an HTML page. Games use the class `HtmlPanel`, a script around this one: there are
+/// platforms without native code.
 #[derive(GodotClass)]
-#[class(tool, init, base = Control)]
+#[class(tool, init, base = Control, rename = HtmlPanelNative, internal)]
 pub struct HtmlPanel {
     /// The page to show.
-    #[export(file = "*.html")]
     #[var(get = get_source, set = set_source)]
     source: GString,
+    /// If the page came from a string: the string, and where links in it start from.
+    html: Option<(GString, GString)>,
     page: Option<Page>,
     emitter: Option<Emitter>,
     redraw: Arc<AtomicBool>,
@@ -72,6 +79,18 @@ impl HtmlPanel {
 
     pub fn document_mut(&mut self, id: usize) -> Option<&mut HtmlDocument> {
         self.page.as_mut().map(|p| &mut p.doc).filter(|d| d.id() == id)
+    }
+
+    /// False if the element has this style already. Only knows what was set through here.
+    pub fn style_is_new(&mut self, node: NodeId, name: &str, value: &str) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        page.styles.insert((node, name.into()), value.into()).as_deref() != Some(value)
+    }
+
+    pub fn forget_styles(&mut self, node: NodeId) {
+        if let Some(page) = &mut self.page {
+            page.styles.retain(|(n, _), _| *n != node);
+        }
     }
 
     /// Something changed: draw again on the next frame.
@@ -94,20 +113,30 @@ impl HtmlPanel {
         (size.x.round().max(1.0) as u32, size.y.round().max(1.0) as u32, scale)
     }
 
-    fn open(&mut self, html: &str, path: &str) {
+    fn open(&mut self, html: &str, path: &str, files: Vec<String>) {
         let viewport = self.viewport();
         let (w, h, scale) = viewport;
+        let files = Arc::new(Mutex::new(files));
         let config = DocumentConfig {
             viewport: Some(Viewport::new(w, h, scale, ColorScheme::Dark)),
             base_url: files::path_to_url(path).map(|u| u.to_string()),
-            net_provider: Some(Arc::new(files::FileProvider)),
+            net_provider: Some(Arc::new(files::FileProvider { page: path.into(), files: files.clone() })),
             shell_provider: Some(Arc::new(Shell { redraw: self.redraw.clone() })),
             html_parser_provider: Some(Arc::new(HtmlProvider)),
             font_ctx: Some(files::font_context()),
             ..Default::default()
         };
-        self.page = Some(Page { doc: HtmlDocument::from_html(html, config), scene: SceneBuilder::new(), viewport });
+        let doc = HtmlDocument::from_html(html, config);
+        if files::is_checking() {
+            for node in doc.query_selector_all("style").unwrap_or_default() {
+                let css = doc.get_node(node).map(|n| n.text_content()).unwrap_or_default();
+                let start = html.find(&css).map_or(0, |at| html[..at].matches('\n').count());
+                files::warn_about_css(&css, path, start as u32);
+            }
+        }
+        self.page = Some(Page { doc, scene: SceneBuilder::new(), viewport, files, styles: HashMap::new() });
         self.wake();
+        self.base_mut().emit_signal("loaded", &[]);
     }
 
     fn draw_page(&mut self) {
@@ -138,9 +167,9 @@ impl HtmlPanel {
         EventDriver::new(&mut page.doc, Collector(&mut seen)).handle_ui_event(event);
         self.wake();
         let panel = self.base().instance_id();
-        for (name, node) in seen {
+        for (name, node, detail) in seen {
             let element = HtmlElement::create(panel, id, node);
-            let args = [StringName::from(name).to_variant(), element.to_variant()];
+            let args = [StringName::from(name).to_variant(), element.to_variant(), detail.to_variant()];
             self.base_mut().emit_signal("dom_event", &args);
         }
     }
@@ -177,12 +206,35 @@ fn buttons(event: &Gd<InputEventMouse>) -> MouseEventButtons {
     MouseEventButtons::from_bits_truncate((event.get_button_mask().ord() & 7) as u8)
 }
 
-struct Collector<'a>(&'a mut Vec<(&'static str, NodeId)>);
+struct Collector<'a>(&'a mut Vec<(&'static str, NodeId, VarDictionary)>);
+
+fn detail(event: &DomEvent) -> VarDictionary {
+    let mut out = VarDictionary::new();
+    match &event.data {
+        DomEventData::Input(e) => out.set("value", &GString::from(&e.value)),
+        DomEventData::Click(e)
+        | DomEventData::DoubleClick(e)
+        | DomEventData::ContextMenu(e)
+        | DomEventData::PointerDown(e)
+        | DomEventData::PointerUp(e)
+        | DomEventData::MouseEnter(e)
+        | DomEventData::MouseLeave(e) => {
+            out.set("position", Vector2::new(e.coords.client_x, e.coords.client_y));
+            out.set("button", match e.button {
+                MouseEventButton::Auxiliary => MouseButton::MIDDLE,
+                MouseEventButton::Secondary => MouseButton::RIGHT,
+                _ => MouseButton::LEFT,
+            });
+        }
+        _ => {}
+    }
+    out
+}
 
 impl EventHandler for Collector<'_> {
     fn handle_event(&mut self, _chain: &[NodeId], event: &mut DomEvent, _doc: &mut dyn Document, _state: &mut EventState) {
         if REPORTED_EVENTS.contains(&event.name()) {
-            self.0.push((event.name(), event.target));
+            self.0.push((event.name(), event.target, detail(event)));
         }
     }
 }
@@ -190,7 +242,13 @@ impl EventHandler for Collector<'_> {
 #[godot_api]
 impl HtmlPanel {
     #[signal]
-    fn dom_event(kind: StringName, element: Gd<HtmlElement>);
+    fn dom_event(kind: StringName, element: Gd<HtmlElement>, detail: VarDictionary);
+
+    #[signal]
+    fn loaded();
+
+    #[signal]
+    fn load_failed(message: GString);
 
     #[func]
     fn get_source(&self) -> GString {
@@ -205,9 +263,13 @@ impl HtmlPanel {
         }
     }
 
-    /// Loads `source` again.
+    /// Loads the page again.
     #[func]
     fn reload(&mut self) -> bool {
+        if let Some((html, path)) = self.html.clone() {
+            self.load_html(html, path);
+            return true;
+        }
         let path = self.source.clone();
         if path.is_empty() {
             self.page = None;
@@ -224,11 +286,14 @@ impl HtmlPanel {
         match files::read(&name) {
             Ok(bytes) => {
                 self.source = path;
-                self.open(&String::from_utf8_lossy(&bytes), &name);
+                self.html = None;
+                self.open(&String::from_utf8_lossy(&bytes), &name, vec![name.clone()]);
                 true
             }
             Err(e) => {
-                godot_error!("HtmlPanel: cannot load {name}: {e}");
+                let message = format!("cannot load {name}: {e}");
+                godot_error!("HtmlPanel: {message}");
+                self.base_mut().emit_signal("load_failed", &[message.to_variant()]);
                 false
             }
         }
@@ -237,7 +302,42 @@ impl HtmlPanel {
     /// Shows a page from a string. Relative links in it start from `base_path`.
     #[func]
     fn load_html(&mut self, html: GString, base_path: GString) {
-        self.open(&html.to_string(), &base_path.to_string());
+        self.html = Some((html.clone(), base_path.clone()));
+        self.open(&html.to_string(), &base_path.to_string(), vec![]);
+    }
+
+    /// Files that the page was made from, to watch for changes.
+    #[func]
+    fn get_files(&self) -> PackedStringArray {
+        let Some(page) = &self.page else { return PackedStringArray::new() };
+        page.files.lock().unwrap().iter().map(|f| GString::from(f)).collect()
+    }
+
+    /// Loads a stylesheet again without touching the rest of the page. Returns false if the page
+    /// has no link to this file.
+    #[func]
+    fn reload_css(&mut self, path: GString) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        let path = path.to_string();
+        let links = page.doc.query_selector_all("link[href]").unwrap_or_default();
+        let hrefs: Vec<String> = links
+            .iter()
+            .filter_map(|&n| page.doc.get_node(n)?.attr(LocalName::from("href")).map(str::to_owned))
+            .filter(|href| page.doc.url().join(href).is_ok_and(|u| files::url_to_path(&u).is_ok_and(|p| p == path)))
+            .collect();
+        hrefs.iter().for_each(|href| page.doc.reload_resource_by_href(href));
+        if !hrefs.is_empty() {
+            self.wake();
+        }
+        !hrefs.is_empty()
+    }
+
+    /// Draws again if the panel now covers a different number of pixels.
+    #[func]
+    fn check_scale(&mut self) {
+        if self.page.as_ref().is_some_and(|p| p.viewport != self.viewport()) {
+            self.wake();
+        }
     }
 
     /// What the last update of the page took, in milliseconds: x is style and layout, y is

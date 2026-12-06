@@ -1,11 +1,11 @@
 //! Lets pages load stylesheets, images and fonts from the game's files.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use blitz_dom::FontContext;
 use blitz_traits::net::{NetHandler, NetProvider, Request, Url};
 use data_url::DataUrl;
-use godot::{classes::FileAccess, prelude::*};
+use godot::{classes::{FileAccess, Os}, prelude::*};
 use parley::fontique::{Blob, Collection, CollectionOptions, GenericFamily, SourceCache};
 use percent_encoding::percent_decode_str;
 
@@ -21,7 +21,7 @@ pub fn path_to_url(path: &str) -> Option<Url> {
     Some(url)
 }
 
-fn url_to_path(url: &Url) -> Result<String, String> {
+pub fn url_to_path(url: &Url) -> Result<String, String> {
     if !matches!(url.scheme(), "res" | "user") || url.host().is_some_and(|h| !h.to_string().is_empty()) {
         return Err("only res:// and user:// files can be loaded".into());
     }
@@ -44,19 +44,47 @@ fn fetch(url: &Url) -> Result<Vec<u8>, String> {
     read(&url_to_path(url)?)
 }
 
-pub struct FileProvider;
+pub struct FileProvider {
+    pub page: String,
+    pub files: Arc<Mutex<Vec<String>>>,
+}
 
 impl NetProvider for FileProvider {
     fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
         let url = request.url;
+        let path = url_to_path(&url).unwrap_or_default();
+        if !path.is_empty() {
+            let mut files = self.files.lock().unwrap();
+            if !files.contains(&path) {
+                files.push(path.clone());
+            }
+        }
         match fetch(&url) {
-            Ok(bytes) => handler.bytes(url.to_string(), bytes.into()),
+            Ok(bytes) => {
+                if path.ends_with(".css") && is_checking() {
+                    warn_about_css(&String::from_utf8_lossy(&bytes), &path, 0);
+                }
+                handler.bytes(url.to_string(), bytes.into());
+            }
             Err(e) => {
                 let shown: String = url.as_str().chars().take(120).collect();
-                godot_error!("HtmlPanel: cannot load {shown}: {e}");
+                let shown = if path.is_empty() { &shown } else { &path };
+                godot_error!("HtmlPanel: cannot load {shown}: {e} (used by {})", self.page);
                 handler.error(url.to_string(), e);
             }
         }
+    }
+}
+
+/// Whether to look for mistakes: only while a game is being made.
+pub fn is_checking() -> bool {
+    Os::singleton().is_debug_build()
+}
+
+/// `before` is the number of lines in the file before the stylesheet.
+pub fn warn_about_css(css: &str, path: &str, before: u32) {
+    for p in hudml_core::css::problems(css) {
+        godot_warn!("{path}:{}: {}", p.line + before, p.message);
     }
 }
 

@@ -3,11 +3,29 @@
 set -eu
 cd "$(dirname "$0")/.."
 PATH="$HOME/.cargo/bin:$PATH"
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+
+# Runs Godot, with a time limit: a script error can leave it running. It can also skip the rest of a
+# test without a word, so it counts as a failure.
+godot() {
+  code=0
+  perl -e 'alarm 180; exec @ARGV' "${GODOT:-godot}" --path demo "$@" > "$log" 2>&1 || code=$?
+  if [ "$code" != 0 ] || grep -q "SCRIPT ERROR" "$log"; then
+    cat "$log"
+    echo "FAILED: $* (exit code $code)"
+    exit 1
+  fi
+}
+
 cargo test -q -p hudml-core
+godot --headless --import # finds new script classes
 for method in forward_plus gl_compatibility; do
-  echo "Godot, $method:"
-  # A script error leaves Godot running, so give it a time limit.
-  perl -e 'alarm 90; exec @ARGV' "${GODOT:-godot}" --path demo --rendering-method "$method" --script res://tests/panel_test.gd
-  perl -e 'alarm 120; exec @ARGV' "${GODOT:-godot}" --path demo --rendering-method "$method" --script res://tests/redraw_test.gd
+  for test in panel_test api_test redraw_test; do
+    godot --rendering-method "$method" --script "res://tests/$test.gd"
+    echo "Godot, $method: $(tail -1 "$log")"
+  done
 done
-perl -e 'alarm 60; exec @ARGV' "${GODOT:-godot}" --path demo --script res://tests/hud_scene_test.gd
+godot --script res://tests/hud_scene_test.gd
+tail -1 "$log"
+echo "all tests passed"

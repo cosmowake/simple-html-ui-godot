@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body { margin: 0; font: 16px/20px "Noto Sans"; color: #fff; }
+#bar { height: 20px; width: 10px; background: red; }
+#bar.low { background: lime; }
+#card { position: absolute; left: 50px; top: 100px; width: 80px; height: 40px; background: blue; }
+#scroll { position: absolute; left: 200px; top: 100px; width: 100px; height: 40px; overflow: scroll; }
+</style></head><body>
+<div id="hp" data-bind="hp">-</div>
+<div id="bar" data-bind="style.width: hp_width; class.low: is_low; attr.title: title"></div>
+<ul id="list"><li class="item">one</li></ul>
+<div id="card" class="card"><span id="inner">x</span></div>
+<div id="scroll"><div style="height: 200px"></div><div id="deep" style="height: 20px"></div></div>
+</body></html>

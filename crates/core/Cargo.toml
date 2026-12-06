@@ -11,3 +11,7 @@ peniko.workspace = true
 lyon_tessellation = "1.0.23"
 # Same version as parley uses.
 skrifa = { version = "0.49", default-features = false, features = ["std"] }
+# Same versions as blitz-dom uses.
+style = { package = "stylo", version = "0.24.0" }
+cssparser = "0.38"
+url = "2"
