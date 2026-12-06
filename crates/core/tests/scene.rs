@@ -39,7 +39,13 @@ fn hits<const N: usize>(mesh: &Mesh, attr: &[[f32; N]], x: u32, y: u32) -> Vec<[
 fn pixel(list: &DisplayList, x: u32, y: u32) -> [f32; 4] {
     let mut dst = [0.0f32; 4]; // premultiplied
     for m in meshes(list) {
-        for c in hits(&m, &m.colors, x, y) {
+        let uvs = hits(&m, &m.uvs, x, y);
+        for (i, mut c) in hits(&m, &m.colors, x, y).into_iter().enumerate() {
+            if let Some(t) = &m.texture {
+                let at = |uv: f32, size: u32| ((uv * size as f32) as u32).min(size - 1);
+                let px = (at(uvs[i][1], t.image.height) * t.image.width + at(uvs[i][0], t.image.width)) as usize * 4;
+                (0..4).for_each(|k| c[k] *= f32::from(t.image.data.data()[px + k]) / 255.0);
+            }
             for i in 0..3 { dst[i] = c[i] * c[3] + dst[i] * (1.0 - c[3]) }
             dst[3] = c[3] + dst[3] * (1.0 - c[3]);
         }
@@ -490,4 +496,94 @@ fn remembered_shapes_never_replace_different_ones() {
             }
         }
     }
+}
+
+// ---- smooth edges of free-form shapes ----
+
+const NOTCH: &str = "M0 0 L40 40 L80 0 L80 60 L0 60 Z";
+
+#[test]
+fn slanted_edge_of_a_concave_path_is_smooth() {
+    let l = paint(|s| fill(s, &BezPath::from_svg(NOTCH).unwrap(), RED));
+    assert_pixel(&l, 10, 10, rgba(RED, 0.5));
+    assert_pixel(&l, 20, 50, rgba(RED, 1.0));
+    assert_pixel(&l, 40, 20, NOTHING);
+}
+
+#[test]
+fn edge_of_a_hole_is_smooth() {
+    let mut path = Rect::new(0., 0., 60., 60.).to_path(0.1);
+    path.extend(BezPath::from_svg("M30 10 L50 30 L30 50 L10 30 Z").unwrap());
+    let l = paint(|s| s.fill(Fill::EvenOdd, Affine::IDENTITY, RED, None, &path, AntiAliasing::Enabled));
+    assert_pixel(&l, 30, 30, NOTHING);
+    assert_pixel(&l, 5, 5, rgba(RED, 1.0));
+    let edge = pixel(&l, 20, 19)[3];
+    assert!((0.2..0.8).contains(&edge), "{edge}");
+}
+
+#[test]
+fn smooth_edge_does_not_darken_a_see_through_shape() {
+    let l = paint(|s| fill(s, &BezPath::from_svg(NOTCH).unwrap(), RED.with_alpha(0.5)));
+    for y in 0..60 {
+        for x in 0..80 {
+            let a = pixel(&l, x, y)[3];
+            assert!(a < 0.53, "pixel ({x}, {y}) has alpha {a}");
+        }
+    }
+}
+
+#[test]
+fn straight_edges_of_a_concave_path_stay_crisp() {
+    let l = paint(|s| fill(s, &BezPath::from_svg("M0 0 L30 0 L30 10 L10 10 L10 30 L0 30 Z").unwrap(), RED));
+    assert_pixel(&l, 9, 20, rgba(RED, 1.0));
+    assert_pixel(&l, 10, 20, NOTHING);
+    assert_pixel(&l, 20, 9, rgba(RED, 1.0));
+}
+
+// ---- radial and conic gradients ----
+
+#[test]
+fn radial_gradient_goes_from_the_center_out() {
+    let g = Gradient::new_radial((50., 50.), 40.).with_stops([(0.0, RED), (1.0, BLUE)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 100., 100.), &g));
+    assert_pixel(&l, 50, 50, rgba(RED, 1.0));
+    assert_pixel(&l, 70, 50, [0.5, 0.0, 0.5, 1.0]);
+    assert_pixel(&l, 50, 30, [0.5, 0.0, 0.5, 1.0]);
+    assert_pixel(&l, 2, 2, rgba(BLUE, 1.0));
+}
+
+#[test]
+fn conic_gradient_goes_clockwise() {
+    let g = Gradient::new_sweep((50., 50.), 0.0, std::f32::consts::TAU).with_stops([(0.0, RED), (1.0, BLUE)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 100., 100.), &g));
+    assert_pixel(&l, 95, 52, rgba(RED, 1.0));
+    assert_pixel(&l, 50, 95, [0.75, 0.0, 0.25, 1.0]);
+    assert_pixel(&l, 5, 50, [0.5, 0.0, 0.5, 1.0]);
+    assert_pixel(&l, 95, 47, rgba(BLUE, 1.0));
+}
+
+#[test]
+fn radial_gradient_to_transparent_keeps_its_color() {
+    let g = Gradient::new_radial((50., 50.), 50.).with_stops([(0.0, RED), (1.0, Color::TRANSPARENT)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 100., 100.), &g));
+    assert_pixel(&l, 75, 50, rgba(RED, 0.5));
+}
+
+#[test]
+fn repeating_radial_gradient_repeats() {
+    let g = Gradient::new_radial((50., 50.), 10.).with_extend(Extend::Repeat)
+        .with_stops([(0.0, RED), (0.5, RED), (0.5, BLUE), (1.0, BLUE)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 100., 100.), &g));
+    assert_pixel(&l, 72, 50, rgba(RED, 1.0));
+    assert_pixel(&l, 77, 50, rgba(BLUE, 1.0));
+}
+
+#[test]
+fn radial_gradient_follows_its_brush_transform() {
+    let g = Gradient::new_radial((0., 0.), 1.).with_stops([(0.0, RED), (1.0, BLUE)]);
+    let at = Affine::translate((50., 50.)) * Affine::scale_non_uniform(40., 20.);
+    let l = paint(|s| s.fill(Fill::NonZero, Affine::IDENTITY, &g, Some(at), &Rect::new(0., 0., 100., 100.), AntiAliasing::Enabled));
+    assert_pixel(&l, 50, 50, rgba(RED, 1.0));
+    assert_pixel(&l, 70, 50, [0.5, 0.0, 0.5, 1.0]);
+    assert_pixel(&l, 50, 60, [0.5, 0.0, 0.5, 1.0]);
 }

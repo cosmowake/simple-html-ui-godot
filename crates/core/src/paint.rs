@@ -1,12 +1,16 @@
 //! Brushes: give triangles their colors.
 
-use std::hash::{Hash, Hasher};
+use std::{
+    f64::consts::TAU,
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
 
 use anyrender::{Paint, PaintRef};
 use peniko::{
-    Extend, Gradient, GradientKind,
+    Blob, Extend, Gradient, GradientKind, ImageAlphaType, ImageData, ImageFormat,
     color::Srgb,
-    kurbo::{Affine, Point},
+    kurbo::{Affine, Point, Rect},
 };
 
 use crate::{
@@ -19,6 +23,7 @@ pub type Rgba = [f32; 4];
 pub enum Brush {
     Solid(Rgba),
     Linear(Linear),
+    Field(Field),
     Image { texture: Texture, to_uv: Affine, alpha: f32 },
 }
 
@@ -27,6 +32,21 @@ pub struct Linear {
     repeat: bool,
     /// Pixel to position along the gradient, as `x * a + y * b + c`.
     along: [f64; 3],
+}
+
+/// A radial or conic gradient.
+pub struct Field {
+    shape: FieldShape,
+    stops: Vec<(f64, Rgba)>,
+    repeat: bool,
+    to_local: Affine,
+}
+
+enum FieldShape {
+    /// Center, inner radius, outer radius.
+    Radial(Point, f64, f64),
+    /// Center, first angle, last angle.
+    Sweep(Point, f64, f64),
 }
 
 impl Hash for Brush {
@@ -38,6 +58,14 @@ impl Hash for Brush {
                 l.repeat.hash(h);
                 l.along.map(f64::to_bits).hash(h);
                 l.stops.iter().for_each(|(at, c)| (at.to_bits(), c.map(f32::to_bits)).hash(h));
+            }
+            Self::Field(f) => {
+                f.repeat.hash(h);
+                f.to_local.as_coeffs().map(f64::to_bits).hash(h);
+                std::mem::discriminant(&f.shape).hash(h);
+                let (FieldShape::Radial(c, a, b) | FieldShape::Sweep(c, a, b)) = f.shape;
+                [c.x, c.y, a, b].map(f64::to_bits).hash(h);
+                f.stops.iter().for_each(|(at, c)| (at.to_bits(), c.map(f32::to_bits)).hash(h));
             }
             Self::Image { texture, to_uv, alpha } => {
                 (texture.image.data.id(), texture.repeat, alpha.to_bits()).hash(h);
@@ -70,25 +98,36 @@ impl Brush {
     fn gradient(g: &Gradient, transform: Affine) -> Option<Self> {
         let stops: Vec<(f64, Rgba)> =
             g.stops.iter().map(|s| (f64::from(s.offset), s.color.to_alpha_color::<Srgb>().components)).collect();
-        let GradientKind::Linear(line) = &g.kind else {
-            // Radial and conic gradients are not supported yet: use their average color.
-            let n = stops.len() as f32;
-            return (n > 0.0).then(|| Self::Solid(std::array::from_fn(|i| stops.iter().map(|s| s.1[i]).sum::<f32>() / n)));
+        if stops.len() < 2 {
+            return stops.last().map(|s| Self::Solid(s.1));
+        }
+        let repeat = g.extend == Extend::Repeat;
+        let field = |shape, stops| Some(Self::Field(Field { shape, stops, repeat, to_local: transform.inverse() }));
+        let line = match &g.kind {
+            GradientKind::Linear(line) => line,
+            GradientKind::Radial(r) => {
+                return field(FieldShape::Radial(r.end_center, r.start_radius.into(), r.end_radius.into()), stops);
+            }
+            GradientKind::Sweep(s) => {
+                return field(FieldShape::Sweep(s.center, s.start_angle.into(), s.end_angle.into()), stops);
+            }
         };
         let d = line.end - line.start;
-        if stops.len() < 2 || d.hypot2() < 1e-9 {
+        if d.hypot2() < 1e-9 {
             return stops.last().map(|s| Self::Solid(s.1));
         }
         let [a, b, c, e, x, y] = transform.inverse().as_coeffs();
         let d = d / d.hypot2();
         let along = [a * d.x + b * d.y, c * d.x + e * d.y, (x - line.start.x) * d.x + (y - line.start.y) * d.y];
-        Some(Self::Linear(Linear { stops, repeat: g.extend == Extend::Repeat, along }))
+        Some(Self::Linear(Linear { stops, repeat, along }))
     }
 
     pub fn with_alpha(mut self, alpha: f32) -> Self {
         match &mut self {
             Self::Solid(c) => c[3] *= alpha,
-            Self::Linear(l) => l.stops.iter_mut().for_each(|s| s.1[3] *= alpha),
+            Self::Linear(Linear { stops, .. }) | Self::Field(Field { stops, .. }) => {
+                stops.iter_mut().for_each(|s| s.1[3] *= alpha);
+            }
             Self::Image { alpha: a, .. } => *a *= alpha,
         }
         self
@@ -98,7 +137,7 @@ impl Brush {
     pub fn flat_color(&self) -> Rgba {
         match self {
             Self::Solid(c) => *c,
-            Self::Linear(l) => l.stops[0].1,
+            Self::Linear(Linear { stops, .. }) | Self::Field(Field { stops, .. }) => stops[0].1,
             Self::Image { alpha, .. } => [1.0, 1.0, 1.0, *alpha],
         }
     }
@@ -111,16 +150,14 @@ impl Brush {
         match self {
             Self::Solid(color) => triangles.iter().for_each(|t| push(&mut mesh, t, |_| color)),
             Self::Linear(linear) => linear.shade(triangles, &mut mesh),
-            Self::Image { texture, to_uv, alpha } => {
-                for t in triangles {
-                    push(&mut mesh, t, |_| [1.0, 1.0, 1.0, alpha]);
-                    mesh.uvs.extend(t.map(|v| {
-                        let uv = to_uv * v.pos;
-                        [uv.x as f32, uv.y as f32]
-                    }));
-                }
-                mesh.texture = Some(texture);
+            Self::Field(field) if !triangles.is_empty() => {
+                let image = field.render(bounds);
+                let to_uv = Affine::scale_non_uniform(1.0 / bounds.width(), 1.0 / bounds.height())
+                    * Affine::translate(-bounds.origin().to_vec2());
+                push_image(&mut mesh, triangles, Texture { image, repeat: false }, to_uv, 1.0);
             }
+            Self::Field(_) => {}
+            Self::Image { texture, to_uv, alpha } => push_image(&mut mesh, triangles, texture, to_uv, alpha),
         }
         mesh
     }
@@ -131,6 +168,68 @@ fn push(mesh: &mut Mesh, triangle: &Triangle, color: impl Fn(Point) -> Rgba) {
         let [r, g, b, a] = color(v.pos);
         mesh.positions.push([v.pos.x as f32, v.pos.y as f32]);
         mesh.colors.push([r, g, b, a * v.coverage as f32]);
+    }
+}
+
+fn push_image(mesh: &mut Mesh, triangles: &[Triangle], texture: Texture, to_uv: Affine, alpha: f32) {
+    for t in triangles {
+        push(mesh, t, |_| [1.0, 1.0, 1.0, alpha]);
+        mesh.uvs.extend(t.map(|v| {
+            let uv = to_uv * v.pos;
+            [uv.x as f32, uv.y as f32]
+        }));
+    }
+    mesh.texture = Some(texture);
+}
+
+impl Field {
+    /// A picture of the part of the gradient inside `area`.
+    fn render(&self, area: Rect) -> ImageData {
+        // Gradients are smooth, so a small picture can be stretched over a big box.
+        const MAX_SIZE: f64 = 256.0;
+        let (w, h) = (area.width().ceil().clamp(1.0, MAX_SIZE), area.height().ceil().clamp(1.0, MAX_SIZE));
+        let mut data = Vec::with_capacity((w * h) as usize * 4);
+        for y in 0..h as u32 {
+            for x in 0..w as u32 {
+                let p = Point::new(
+                    area.x0 + (f64::from(x) + 0.5) / w * area.width(),
+                    area.y0 + (f64::from(y) + 0.5) / h * area.height(),
+                );
+                data.extend(self.color(self.along(self.to_local * p)).map(|c| (c * 255.0).round() as u8));
+            }
+        }
+        ImageData {
+            data: Blob::new(Arc::new(data)),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width: w as u32,
+            height: h as u32,
+        }
+    }
+
+    fn along(&self, p: Point) -> f64 {
+        match self.shape {
+            FieldShape::Radial(center, r0, r1) => ((p - center).hypot() - r0) / (r1 - r0).max(1e-9),
+            FieldShape::Sweep(center, a, b) => ((p - center).atan2() - a).rem_euclid(TAU) / (b - a).max(1e-9),
+        }
+    }
+
+    fn color(&self, mut t: f64) -> Rgba {
+        let (first, last) = (self.stops[0], self.stops[self.stops.len() - 1]);
+        if self.repeat && last.0 - first.0 > 1e-6 {
+            t = first.0 + (t - first.0).rem_euclid(last.0 - first.0);
+        }
+        let i = self.stops.partition_point(|s| s.0 <= t);
+        if i == 0 {
+            return first.1;
+        }
+        let Some(&(end, to)) = self.stops.get(i) else { return last.1 };
+        let (start, from) = self.stops[i - 1];
+        let k = ((t - start) / (end - start)) as f32;
+        // CSS blends premultiplied colors.
+        let alpha = from[3] + (to[3] - from[3]) * k;
+        let blend = |i: usize| (from[i] * from[3] * (1.0 - k) + to[i] * to[3] * k) / alpha;
+        if alpha > 0.0 { [blend(0), blend(1), blend(2), alpha] } else { [0.0; 4] }
     }
 }
 

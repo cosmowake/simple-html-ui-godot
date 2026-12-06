@@ -9,3 +9,5 @@ demo/addons/hudml/bin/*
 !demo/addons/hudml/bin/.gitkeep
 # Made by demo/tests/glyphs.gd and compare_glyphs.gd
 /tests/glyphs/*.png
+/tests/pages/ref/*_godot.png
+/tests/pages/ref/*_sheet.png

@@ -135,12 +135,7 @@ impl Convex {
         if (turned - TAU).abs() > 0.5 {
             return None;
         }
-        let normals = (0..n)
-            .map(|i| {
-                let d = (points[(i + 1) % n] - points[i]).normalize();
-                Vec2::new(d.y, -d.x)
-            })
-            .collect();
+        let normals = normals(&points, 1.0);
         let bounds = bounds(points.iter().copied());
         Some(Self { points, normals, bounds })
     }
@@ -224,20 +219,9 @@ impl Convex {
             && self.normals.iter().all(|n| n.x.abs() < 1e-3 || n.y.abs() < 1e-3)
     }
 
-    /// Where each point moves when the edges move outward by one pixel.
-    fn miters(&self) -> Vec<Vec2> {
-        let n = self.points.len();
-        (0..n)
-            .map(|i| {
-                let (a, b) = (self.normals[(i + n - 1) % n], self.normals[i]);
-                (a + b) / (1.0 + a.dot(b)).max(0.25)
-            })
-            .collect()
-    }
-
     /// Outlines at several distances from the edge, joined by bands of triangles.
     fn bands(&self, steps: &[(f64, f64)]) -> Vec<Triangle> {
-        let miters = self.miters();
+        let miters = miters(&self.normals);
         let rings: Vec<Vec<Vertex>> = steps
             .iter()
             .map(|&(d, coverage)| {
@@ -257,7 +241,7 @@ impl Convex {
         let inset = (self.bounds.width().min(self.bounds.height()) / 2.0).min(0.5);
         let coverage = inset * 2.0;
         let inner: Vec<Vertex> =
-            self.points.iter().zip(self.miters()).map(|(p, m)| Vertex { pos: *p - m * inset, coverage }).collect();
+            self.points.iter().zip(miters(&self.normals)).map(|(p, m)| Vertex { pos: *p - m * inset, coverage }).collect();
         fan(&inner, &mut out);
         out.extend(self.bands(&[(-inset, coverage), (0.5, 0.0)]));
         out
@@ -289,8 +273,89 @@ fn join(rings: &[Vec<Vertex>]) -> Vec<Triangle> {
     out
 }
 
-/// Fills any path. Its edges are not antialiased.
+/// Fills any path, with a soft edge one pixel wide.
 pub fn tessellate(contours: &[Vec<Point>], rule: Fill) -> Vec<Triangle> {
+    let mut inner = Vec::with_capacity(contours.len());
+    let mut out = vec![];
+    for c in contours {
+        let Some(outward) = outward_side(c, contours, rule) else {
+            inner.push(c.clone());
+            continue;
+        };
+        let size = bounds(c.iter().copied());
+        let inset = (size.width().min(size.height()) / 2.0).min(0.5);
+        let miters = miters(&normals(c, outward));
+        let ring = |d: f64, coverage: f64| -> Vec<Vertex> {
+            c.iter().zip(&miters).map(|(p, m)| Vertex { pos: *p + *m * d, coverage }).collect()
+        };
+        let edge = ring(-inset, 1.0);
+        inner.push(edge.iter().map(|v| v.pos).collect());
+        out.extend(join(&[edge, ring(0.5, 0.0)]));
+    }
+    out.extend(tessellate_hard(&inner, rule));
+    out
+}
+
+/// Outward normal of the edge that starts at each point.
+fn normals(points: &[Point], outward: f64) -> Vec<Vec2> {
+    (0..points.len())
+        .map(|i| {
+            let d = (points[(i + 1) % points.len()] - points[i]).normalize();
+            Vec2::new(d.y, -d.x) * outward
+        })
+        .collect()
+}
+
+/// Where each point moves when the edges move outward by one pixel.
+fn miters(normals: &[Vec2]) -> Vec<Vec2> {
+    let n = normals.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (normals[(i + n - 1) % n], normals[i]);
+            (a + b) / (1.0 + a.dot(b)).max(0.25)
+        })
+        .collect()
+}
+
+/// 1 if the shape is left empty on the outer side of a clockwise outline, -1 if on the inner side
+/// (as around a hole), `None` if both sides look the same.
+fn outward_side(outline: &[Point], contours: &[Vec<Point>], rule: Fill) -> Option<f64> {
+    let edges = (0..outline.len()).map(|i| (outline[i], outline[(i + 1) % outline.len()]));
+    let (a, b) = edges.max_by(|x, y| (x.1 - x.0).hypot2().total_cmp(&(y.1 - y.0).hypot2()))?;
+    let d = (b - a).normalize() * 0.05;
+    let step = Vec2::new(d.y, -d.x);
+    let inside = |p: Point| {
+        let w = winding(p, contours);
+        match rule {
+            Fill::NonZero => w != 0,
+            Fill::EvenOdd => w % 2 != 0,
+        }
+    };
+    let middle = a.midpoint(b);
+    match (inside(middle + step), inside(middle - step)) {
+        (false, true) => Some(1.0),
+        (true, false) => Some(-1.0),
+        _ => None,
+    }
+}
+
+fn winding(p: Point, contours: &[Vec<Point>]) -> i32 {
+    let mut w = 0;
+    for c in contours {
+        for (i, &a) in c.iter().enumerate() {
+            let b = c[(i + 1) % c.len()];
+            let side = (b - a).cross(p - a);
+            if a.y <= p.y && b.y > p.y && side > 0.0 {
+                w += 1;
+            } else if a.y > p.y && b.y <= p.y && side < 0.0 {
+                w -= 1;
+            }
+        }
+    }
+    w
+}
+
+fn tessellate_hard(contours: &[Vec<Point>], rule: Fill) -> Vec<Triangle> {
     let mut path = Path::builder();
     for c in contours {
         path.begin(point(c[0].x as f32, c[0].y as f32));
