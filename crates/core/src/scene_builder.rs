@@ -20,7 +20,7 @@ use crate::{
     display_list::{Batch, DisplayList, GlyphRun, Mesh, MeshOp, Op, Texture},
     geometry::{Convex, Triangle, blurred_box, bounds, contains, contours, overlaps, tessellate},
     paint::{Brush, Rgba},
-    raster::{location, picture, text_outlines},
+    raster::{axes, location, picture, text_outlines},
 };
 
 const TOLERANCE: f64 = 0.1;
@@ -416,7 +416,7 @@ impl PaintScene for SceneBuilder {
                 return;
             }
         }
-        let run = GlyphRun { font: font.clone(), size: font_size, embolden, glyph_transform, transform, color, glyphs, bounds, key };
+        let run = GlyphRun { font: font.clone(), size: font_size, embolden, axes: axes(font, normalized_coords), glyph_transform, transform, color, glyphs, bounds, key };
         self.add_glyphs(run, clip);
     }
 

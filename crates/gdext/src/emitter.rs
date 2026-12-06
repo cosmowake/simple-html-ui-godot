@@ -27,6 +27,7 @@ struct FontKey {
     quarters: i64,
     slant: i64,
     bold: bool,
+    axes: Vec<(u32, u32)>,
 }
 
 struct Item {
@@ -193,6 +194,7 @@ impl Emitter {
             quarters: quarters as i64,
             slant: (slant * 1000.0).round() as i64,
             bold: run.embolden > 0.0,
+            axes: run.axes.iter().map(|(tag, value)| (*tag, value.to_bits())).collect(),
         };
         if let Some(&font) = self.fonts.get(&key) {
             return font;
@@ -208,6 +210,11 @@ impl Emitter {
         let k = (quarters / SIZES_PER_PIXEL / size) as f32;
         let slant = slant as f32;
         ts.font_set_transform(font, Transform2D::from_cols(Vector2::new(k, -slant * k), Vector2::new(0.0, k), Vector2::ZERO));
+        if !run.axes.is_empty() {
+            let mut axes = VarDictionary::new();
+            run.axes.iter().for_each(|&(tag, value)| axes.set(tag, value));
+            ts.font_set_variation_coordinates(font, &axes);
+        }
         if key.bold {
             ts.font_set_embolden(font, 0.6);
         }

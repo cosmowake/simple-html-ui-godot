@@ -23,6 +23,37 @@ pub fn location(coords: &[NormalizedCoord]) -> Vec<F2Dot14> {
     coords.iter().map(|c| F2Dot14::from_bits(*c)).collect()
 }
 
+/// Values for the axes of a variable font, such as ("wght", 650), from normalized coordinates.
+pub fn axes(font: &FontData, coords: &[NormalizedCoord]) -> Vec<(u32, f32)> {
+    if coords.iter().all(|c| *c == 0) {
+        return vec![];
+    }
+    let Ok(font) = FontRef::from_index(font.data.data(), font.index) else { return vec![] };
+    let axes = font.axes();
+    let value = |(i, axis): (usize, skrifa::Axis)| {
+        let target = F2Dot14::from_bits(*coords.get(i)?).to_f32();
+        let normalize = |v| axes.location([(axis.tag(), v)]).coords()[i].to_f32();
+        let range = (axis.min_value(), axis.default_value(), axis.max_value());
+        Some((u32::from_be_bytes(axis.tag().to_be_bytes()), axis_value(range, target, normalize)))
+    };
+    axes.iter().enumerate().filter_map(value).collect()
+}
+
+/// Fonts only say how to normalize a value, so try values until one fits.
+fn axis_value((min, default, max): (f32, f32, f32), target: f32, normalize: impl Fn(f32) -> f32) -> f32 {
+    if target == 0.0 {
+        return default;
+    }
+    let (mut low, mut high) = if target < 0.0 { (min, default) } else { (default, max) };
+    for _ in 0..20 {
+        let middle = (low + high) / 2.0;
+        if normalize(middle) < target { low = middle } else { high = middle }
+    }
+    // Most are whole numbers.
+    let whole = high.round();
+    if (normalize(whole) - target).abs() < 1e-3 { whole } else { high }
+}
+
 /// Empty if the font has no outlines, as fonts with color emoji do not.
 pub fn text_outlines(
     font: &FontData,
@@ -159,4 +190,19 @@ fn blur(pixels: &mut [f32], w: usize, h: usize, sigma: f64) {
     };
     (0..h).for_each(|y| pass(y * w, 1, w));
     (0..w).for_each(|x| pass(x, w, h));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weight_of_a_variable_font_is_found_from_its_coordinate() {
+        // Like a real font: 100..400..900, and "avar" bends the scale.
+        let bend = |v: f32| if v < 400.0 { (v - 400.0) / 300.0 } else { ((v - 400.0) / 500.0).powf(1.5) };
+        for weight in [100.0, 250.0, 400.0, 550.0, 700.0, 900.0] {
+            let found = axis_value((100.0, 400.0, 900.0), bend(weight), bend);
+            assert!((found - weight).abs() < 1.0, "{found} instead of {weight}");
+        }
+    }
 }

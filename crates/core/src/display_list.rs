@@ -95,6 +95,8 @@ pub struct GlyphRun {
     pub font: FontData,
     pub size: f32,
     pub embolden: f32,
+    /// Axes of a variable font: tag and value.
+    pub axes: Vec<(u32, f32)>,
     pub glyph_transform: Option<Affine>,
     pub transform: Affine,
     pub color: [f32; 4],
