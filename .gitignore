@@ -1,0 +1,11 @@
+/target/
+.DS_Store
+# Godot
+.godot/
+*.translation
+export_presets.cfg
+# Built libraries are produced by scripts/build.sh, never committed
+demo/addons/hudml/bin/*
+!demo/addons/hudml/bin/.gitkeep
+# Made by demo/tests/glyphs.gd and compare_glyphs.gd
+/tests/glyphs/*.png

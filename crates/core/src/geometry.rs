@@ -1,0 +1,363 @@
+//! Polygons and triangles in physical pixels. Polygons are wound so that their area is positive.
+
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use anyrender::NonUniformRoundedRect;
+use lyon_tessellation::{
+    BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, VertexBuffers,
+    math::point, path::Path,
+};
+use peniko::{
+    Fill,
+    kurbo::{Affine, PathEl, Point, Rect, Vec2, flatten},
+};
+
+const TOLERANCE: f64 = 0.1;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Vertex {
+    pub pos: Point,
+    /// 1 inside the shape, fading to 0 across its antialiased edge.
+    pub coverage: f64,
+}
+
+pub type Triangle = [Vertex; 3];
+
+fn solid(pos: Point) -> Vertex {
+    Vertex { pos, coverage: 1.0 }
+}
+
+pub fn bounds(points: impl IntoIterator<Item = Point>) -> Rect {
+    let mut r = Rect::new(f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for p in points {
+        // Plain comparisons: `Rect::union_pt` shows up in profiles.
+        if p.x < r.x0 { r.x0 = p.x }
+        if p.x > r.x1 { r.x1 = p.x }
+        if p.y < r.y0 { r.y0 = p.y }
+        if p.y > r.y1 { r.y1 = p.y }
+    }
+    r
+}
+
+pub fn contains(outer: Rect, inner: Rect) -> bool {
+    const E: f64 = 0.01;
+    inner.x0 >= outer.x0 - E && inner.y0 >= outer.y0 - E && inner.x1 <= outer.x1 + E && inner.y1 <= outer.y1 + E
+}
+
+pub fn overlaps(a: Rect, b: Rect) -> bool {
+    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
+/// The outlines of a path, with curves turned into lines.
+pub fn contours(path: impl IntoIterator<Item = PathEl>, transform: Affine) -> Vec<Vec<Point>> {
+    let mut out: Vec<Vec<Point>> = vec![];
+    flatten(path.into_iter().map(|el| transform * el), TOLERANCE, |el| match el {
+        PathEl::MoveTo(p) => out.push(vec![p]),
+        PathEl::LineTo(p) => out.last_mut().into_iter().for_each(|c| c.push(p)),
+        _ => {}
+    });
+    out.iter_mut().for_each(remove_duplicates);
+    out.retain(|c| c.len() >= 3);
+    out
+}
+
+fn remove_duplicates(points: &mut Vec<Point>) {
+    let same = |a: Point, b: Point| (a - b).hypot() < 0.01;
+    points.dedup_by(|a, b| same(*a, *b));
+    while points.len() > 1 && same(points[0], points[points.len() - 1]) {
+        points.pop();
+    }
+}
+
+/// The part of a polygon where `distance` is not positive.
+fn cut(poly: &[Vertex], distance: impl Fn(Point) -> f64) -> Vec<Vertex> {
+    let mut out = Vec::with_capacity(poly.len() + 1);
+    for (i, &a) in poly.iter().enumerate() {
+        let b = poly[(i + 1) % poly.len()];
+        let (da, db) = (distance(a.pos), distance(b.pos));
+        if da <= 0.0 {
+            out.push(a);
+        }
+        if (da < 0.0 && db > 0.0) || (da > 0.0 && db < 0.0) {
+            let t = da / (da - db);
+            out.push(Vertex { pos: a.pos.lerp(b.pos, t), coverage: a.coverage + (b.coverage - a.coverage) * t });
+        }
+    }
+    if out.len() < 3 { vec![] } else { out }
+}
+
+/// The part of a polygon where `value` lies between `lo` and `hi`.
+pub fn slice(poly: &[Vertex], value: impl Fn(Point) -> f64, lo: f64, hi: f64) -> Vec<Vertex> {
+    let upper = if lo.is_finite() { cut(poly, |p| lo - value(p)) } else { poly.to_vec() };
+    if hi.is_finite() { cut(&upper, |p| value(p) - hi) } else { upper }
+}
+
+pub fn fan(poly: &[Vertex], out: &mut Vec<Triangle>) {
+    for i in 2..poly.len() {
+        out.push([poly[0], poly[i - 1], poly[i]]);
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Convex {
+    points: Vec<Point>,
+    /// Outward normal of the edge that starts at each point.
+    normals: Vec<Vec2>,
+    pub bounds: Rect,
+}
+
+impl Convex {
+    /// `None` if the polygon is concave or has no area.
+    pub fn new(mut points: Vec<Point>) -> Option<Self> {
+        remove_duplicates(&mut points);
+        let n = points.len();
+        if n < 3 {
+            return None;
+        }
+        let area: f64 = (0..n).map(|i| points[i].to_vec2().cross(points[(i + 1) % n].to_vec2())).sum();
+        if area.abs() < 1e-3 {
+            return None;
+        }
+        if area < 0.0 {
+            points.reverse();
+        }
+        let mut turned = 0.0;
+        for i in 0..n {
+            let a = points[(i + 1) % n] - points[i];
+            let b = points[(i + 2) % n] - points[(i + 1) % n];
+            let angle = a.cross(b).atan2(a.dot(b));
+            if angle < -0.02 {
+                return None;
+            }
+            turned += angle;
+        }
+        if (turned - TAU).abs() > 0.5 {
+            return None;
+        }
+        let normals = (0..n)
+            .map(|i| {
+                let d = (points[(i + 1) % n] - points[i]).normalize();
+                Vec2::new(d.y, -d.x)
+            })
+            .collect();
+        let bounds = bounds(points.iter().copied());
+        Some(Self { points, normals, bounds })
+    }
+
+    pub fn from_rect(r: Rect) -> Option<Self> {
+        Self::new(vec![(r.x0, r.y0).into(), (r.x1, r.y0).into(), (r.x1, r.y1).into(), (r.x0, r.y1).into()])
+    }
+
+    /// Distance outside the edge `i`, negative inside.
+    fn distance(&self, i: usize, p: Point) -> f64 {
+        (p - self.points[i]).dot(self.normals[i])
+    }
+
+    pub fn contains_rect(&self, r: Rect) -> bool {
+        contains(self.bounds, r)
+            && [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)]
+                .into_iter()
+                .all(|p| (0..self.points.len()).all(|i| self.distance(i, p.into()) < 0.01))
+    }
+
+    fn keep_inside(&self, mut poly: Vec<Vertex>) -> Vec<Vertex> {
+        for i in 0..self.points.len() {
+            if poly.iter().any(|v| self.distance(i, v.pos) > 0.0) {
+                poly = cut(&poly, |p| self.distance(i, p));
+            }
+        }
+        poly
+    }
+
+    pub fn intersect(&self, other: &Convex) -> Option<Convex> {
+        let poly = self.keep_inside(other.points.iter().copied().map(solid).collect());
+        Convex::new(poly.into_iter().map(|v| v.pos).collect())
+    }
+
+    pub fn clip(&self, triangles: Vec<Triangle>) -> Vec<Triangle> {
+        let mut out = Vec::with_capacity(triangles.len());
+        for t in triangles {
+            let b = bounds(t.iter().map(|v| v.pos));
+            if self.contains_rect(b) {
+                out.push(t);
+            } else if overlaps(b, self.bounds) {
+                fan(&self.keep_inside(t.to_vec()), &mut out);
+            }
+        }
+        out
+    }
+
+    pub fn cut_out(&self, triangles: Vec<Triangle>) -> Vec<Triangle> {
+        let mut out = Vec::with_capacity(triangles.len());
+        for t in triangles {
+            if !overlaps(bounds(t.iter().map(|v| v.pos)), self.bounds) {
+                out.push(t);
+                continue;
+            }
+            // Most triangles are all inside or all outside: only the rest are worth cutting up.
+            let edges = 0..self.points.len();
+            let outside = |i: usize| t.iter().all(|v| self.distance(i, v.pos) >= 0.0);
+            if edges.clone().any(outside) {
+                out.push(t);
+                continue;
+            }
+            let crossed: Vec<usize> = edges.filter(|&i| t.iter().any(|v| self.distance(i, v.pos) > 0.0)).collect();
+            if crossed.is_empty() {
+                continue;
+            }
+            let mut rest = t.to_vec();
+            for i in crossed {
+                fan(&cut(&rest, |p| -self.distance(i, p)), &mut out);
+                rest = cut(&rest, |p| self.distance(i, p));
+                if rest.is_empty() {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    fn is_pixel_aligned_rect(&self) -> bool {
+        self.points.len() == 4
+            && self.points.iter().all(|p| (p.x - p.x.round()).abs() < 0.01 && (p.y - p.y.round()).abs() < 0.01)
+            && self.normals.iter().all(|n| n.x.abs() < 1e-3 || n.y.abs() < 1e-3)
+    }
+
+    /// Where each point moves when the edges move outward by one pixel.
+    fn miters(&self) -> Vec<Vec2> {
+        let n = self.points.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (self.normals[(i + n - 1) % n], self.normals[i]);
+                (a + b) / (1.0 + a.dot(b)).max(0.25)
+            })
+            .collect()
+    }
+
+    /// Outlines at several distances from the edge, joined by bands of triangles.
+    fn bands(&self, steps: &[(f64, f64)]) -> Vec<Triangle> {
+        let miters = self.miters();
+        let rings: Vec<Vec<Vertex>> = steps
+            .iter()
+            .map(|&(d, coverage)| {
+                self.points.iter().zip(&miters).map(|(p, m)| Vertex { pos: *p + *m * d, coverage }).collect()
+            })
+            .collect();
+        join(&rings)
+    }
+
+    /// The filled shape with a soft edge one pixel wide.
+    pub fn filled(&self) -> Vec<Triangle> {
+        let mut out = vec![];
+        if self.is_pixel_aligned_rect() {
+            fan(&self.points.iter().copied().map(solid).collect::<Vec<_>>(), &mut out);
+            return out;
+        }
+        let inset = (self.bounds.width().min(self.bounds.height()) / 2.0).min(0.5);
+        let coverage = inset * 2.0;
+        let inner: Vec<Vertex> =
+            self.points.iter().zip(self.miters()).map(|(p, m)| Vertex { pos: *p - m * inset, coverage }).collect();
+        fan(&inner, &mut out);
+        out.extend(self.bands(&[(-inset, coverage), (0.5, 0.0)]));
+        out
+    }
+
+    /// A line along the edge of the shape.
+    pub fn outlined(&self, width: f64) -> Vec<Triangle> {
+        let half = width / 2.0;
+        let (core, coverage) = ((half - 0.5).max(0.0), width.min(1.0));
+        self.bands(&[(half.max(0.5) + 0.5, 0.0), (core, coverage), (-core, coverage), (-half.max(0.5) - 0.5, 0.0)])
+    }
+}
+
+/// Bands of triangles between outlines that have the same number of points.
+fn join(rings: &[Vec<Vertex>]) -> Vec<Triangle> {
+    let mut out = Vec::with_capacity(rings.iter().map(|r| r.len() * 2).sum());
+    for pair in rings.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        for i in 0..a.len() {
+            let j = (i + 1) % a.len();
+            out.push([a[i], a[j], b[j]]);
+            out.push([a[i], b[j], b[i]]);
+        }
+    }
+    out
+}
+
+/// Fills any path. Its edges are not antialiased.
+pub fn tessellate(contours: &[Vec<Point>], rule: Fill) -> Vec<Triangle> {
+    let mut path = Path::builder();
+    for c in contours {
+        path.begin(point(c[0].x as f32, c[0].y as f32));
+        for p in &c[1..] {
+            path.line_to(point(p.x as f32, p.y as f32));
+        }
+        path.end(true);
+    }
+    let rule = match rule {
+        Fill::NonZero => FillRule::NonZero,
+        Fill::EvenOdd => FillRule::EvenOdd,
+    };
+    let mut mesh: VertexBuffers<Point, u32> = VertexBuffers::new();
+    let mut sink = BuffersBuilder::new(&mut mesh, |v: FillVertex| Point::new(v.position().x as f64, v.position().y as f64));
+    let options = FillOptions::default().with_fill_rule(rule).with_tolerance(TOLERANCE as f32);
+    if FillTessellator::new().tessellate_path(&path.build(), &options, &mut sink).is_err() {
+        return vec![];
+    }
+    mesh.indices.chunks_exact(3).map(|t| std::array::from_fn(|i| solid(mesh.vertices[t[i] as usize]))).collect()
+}
+
+/// A blurred box. `inset` inverts it: the outside of the box is painted, up to far away.
+pub fn blurred_box(shape: &NonUniformRoundedRect, std_dev: f64, inset: bool, transform: Affine) -> Vec<Triangle> {
+    let sigma = std_dev.max(0.2);
+    let r = &shape.radii;
+    // Blurring rounds the corners off.
+    let radii = [r.top_left, r.top_right, r.bottom_right, r.bottom_left].map(|r| r.x.max(r.y).max(sigma * 1.2));
+    let limit = -shape.rect.width().min(shape.rect.height()) / 2.0;
+    const STEPS: i32 = 12;
+    let mut distances: Vec<f64> =
+        (0..=STEPS).map(|i| (sigma * 2.5 * (f64::from(2 * i) / f64::from(STEPS) - 1.0)).max(limit)).collect();
+    distances.dedup();
+    let mut rings: Vec<Vec<Vertex>> = distances
+        .iter()
+        .map(|&d| {
+            let x = d / sigma;
+            let coverage = normal_cdf(if inset { x } else { -x });
+            rounded_outline(shape.rect, radii, d).into_iter().map(|p| Vertex { pos: transform * p, coverage }).collect()
+        })
+        .collect();
+    if inset {
+        let far = shape.rect.width() + shape.rect.height() + sigma * 10.0 + 1000.0;
+        rings.push(rounded_outline(shape.rect, radii, far).into_iter().map(|p| solid(transform * p)).collect());
+    }
+    let mut out = vec![];
+    fan(&rings[0], &mut out);
+    out.extend(join(&rings));
+    out
+}
+
+/// The outline of a box grown by `d`, always with the same number of points.
+fn rounded_outline(rect: Rect, radii: [f64; 4], d: f64) -> Vec<Point> {
+    const SEGMENTS: i32 = 8;
+    let rect = rect.inflate(d, d);
+    let max = (rect.width().min(rect.height()) / 2.0).max(0.0);
+    let corners = [(rect.x0, rect.y0, 1.0, 1.0), (rect.x1, rect.y0, -1.0, 1.0), (rect.x1, rect.y1, -1.0, -1.0), (rect.x0, rect.y1, 1.0, -1.0)];
+    let mut out = vec![];
+    for (i, (x, y, sx, sy)) in corners.into_iter().enumerate() {
+        let r = (radii[i] + d).clamp(0.0, max);
+        let center = Point::new(x + sx * r, y + sy * r);
+        for k in 0..=SEGMENTS {
+            let angle = PI + FRAC_PI_2 * (i as f64 + f64::from(k) / f64::from(SEGMENTS));
+            out.push(center + Vec2::from_angle(angle) * r);
+        }
+    }
+    out
+}
+
+/// The share of a normal distribution below `x` (Abramowitz and Stegun, 26.2.17).
+fn normal_cdf(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.2316419 * x.abs());
+    let poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    let tail = (-x * x / 2.0).exp() / TAU.sqrt() * poly;
+    if x > 0.0 { 1.0 - tail } else { tail }
+}

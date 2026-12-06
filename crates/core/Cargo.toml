@@ -1,0 +1,13 @@
+[package]
+name = "hudml-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyrender.workspace = true
+peniko.workspace = true
+lyon_tessellation = "1.0.23"
+# Same version as parley uses.
+skrifa = { version = "0.49", default-features = false, features = ["std"] }

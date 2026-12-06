@@ -1,0 +1,354 @@
+//! Checks what ends up on screen: each test paints something, then samples pixels of the result.
+
+use std::sync::Arc;
+
+use anyrender::{AntiAliasing, BoxShadowKind, Glyph, MaskMode, NonUniformRoundedRect, PaintRef, PaintScene};
+use hudml_core::{SceneBuilder, display_list::{DisplayList, Mesh, Op}};
+use peniko::{
+    BlendMode, Blob, Color, Extend, Fill, FontData, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat,
+    kurbo::{Affine, BezPath, Rect, RoundedRect, Shape, Stroke, Vec2},
+};
+
+const RED: Color = Color::from_rgb8(255, 0, 0);
+const BLUE: Color = Color::from_rgb8(0, 0, 255);
+const NOTHING: [f32; 4] = [0.0; 4];
+
+// ---- helpers: a tiny software rasterizer for meshes ----
+
+fn meshes(list: &DisplayList) -> impl Iterator<Item = &Mesh> {
+    list.batches.iter().flat_map(|b| &b.ops).filter_map(|op| match op { Op::Mesh(m) => Some(m), _ => None })
+}
+
+/// Colors (or UVs, via `attr`) of every triangle covering the center of pixel (x, y), back to front.
+fn hits<const N: usize>(mesh: &Mesh, attr: &[[f32; N]], x: u32, y: u32) -> Vec<[f32; N]> {
+    // Slightly off center, so that no sample lies exactly on an edge shared by two triangles.
+    let (px, py) = (x as f32 + 0.5113, y as f32 + 0.5071);
+    let mut out = vec![];
+    for (p, a) in mesh.positions.chunks(3).zip(attr.chunks(3)) {
+        let edge = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+        if area.abs() < 1e-6 { continue }
+        let w = [edge(p[1], p[2]) / area, edge(p[2], p[0]) / area, edge(p[0], p[1]) / area];
+        if w.iter().all(|w| *w >= 0.0) {
+            out.push(std::array::from_fn(|i| (0..3).map(|v| w[v] * a[v][i]).sum()));
+        }
+    }
+    out
+}
+
+fn pixel(list: &DisplayList, x: u32, y: u32) -> [f32; 4] {
+    let mut dst = [0.0f32; 4]; // premultiplied
+    for m in meshes(list) {
+        for c in hits(m, &m.colors, x, y) {
+            for i in 0..3 { dst[i] = c[i] * c[3] + dst[i] * (1.0 - c[3]) }
+            dst[3] = c[3] + dst[3] * (1.0 - c[3]);
+        }
+    }
+    if dst[3] < 0.02 { return NOTHING }
+    [dst[0] / dst[3], dst[1] / dst[3], dst[2] / dst[3], dst[3]]
+}
+
+#[track_caller]
+fn assert_pixel(list: &DisplayList, x: u32, y: u32, want: [f32; 4]) {
+    let got = pixel(list, x, y);
+    assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.06), "pixel ({x}, {y}) is {got:.2?}, want {want:?}");
+}
+
+fn rgba(c: Color, alpha: f32) -> [f32; 4] {
+    let [r, g, b, a] = c.components;
+    [r, g, b, a * alpha]
+}
+
+fn paint(f: impl FnOnce(&mut SceneBuilder)) -> DisplayList {
+    let mut s = SceneBuilder::new();
+    f(&mut s);
+    s.finish()
+}
+
+fn fill<'a>(s: &mut SceneBuilder, shape: &impl Shape, brush: impl Into<PaintRef<'a>>) {
+    s.fill(Fill::NonZero, Affine::IDENTITY, brush, None, shape, AntiAliasing::Enabled);
+}
+
+fn text(s: &mut SceneBuilder, x: f32, y: f32) {
+    let font = FontData::new(Blob::new(Arc::new(vec![0u8])), 0);
+    s.draw_glyphs(&font, 10.0, false, &[], Vec2::ZERO, Fill::NonZero, RED, 1.0, Affine::IDENTITY, None, [Glyph { id: 1, x, y }].into_iter(), AntiAliasing::Enabled);
+}
+
+fn clip(s: &mut SceneBuilder, shape: &impl Shape) {
+    s.push_clip_layer(Fill::NonZero, Affine::IDENTITY, shape);
+}
+
+// ---- fills ----
+
+#[test]
+fn aligned_rect_is_crisp() {
+    let l = paint(|s| fill(s, &Rect::new(10., 10., 20., 20.), RED));
+    assert_pixel(&l, 10, 10, rgba(RED, 1.0));
+    assert_pixel(&l, 19, 19, rgba(RED, 1.0));
+    assert_pixel(&l, 9, 10, NOTHING);
+    assert_pixel(&l, 20, 19, NOTHING);
+}
+
+#[test]
+fn half_covered_pixel_is_half_transparent() {
+    let l = paint(|s| fill(s, &Rect::new(10.5, 10., 20., 20.), RED));
+    assert_pixel(&l, 10, 15, rgba(RED, 0.5));
+}
+
+#[test]
+fn rounded_rect_has_no_corners() {
+    let l = paint(|s| fill(s, &RoundedRect::new(0., 0., 40., 40., 12.), RED));
+    assert_pixel(&l, 0, 0, NOTHING);
+    assert_pixel(&l, 39, 39, NOTHING);
+    assert_pixel(&l, 20, 0, rgba(RED, 1.0));
+    assert_pixel(&l, 20, 20, rgba(RED, 1.0));
+}
+
+#[test]
+fn transform_moves_the_shape() {
+    let l = paint(|s| s.fill(Fill::NonZero, Affine::translate((100., 0.)) * Affine::scale(2.0), RED, None, &Rect::new(0., 0., 10., 10.), AntiAliasing::Enabled));
+    assert_pixel(&l, 119, 19, rgba(RED, 1.0));
+    assert_pixel(&l, 99, 10, NOTHING);
+}
+
+#[test]
+fn even_odd_path_keeps_its_hole() {
+    let mut path = Rect::new(0., 0., 30., 30.).to_path(0.1);
+    path.extend(Rect::new(10., 10., 20., 20.).to_path(0.1));
+    let l = paint(|s| s.fill(Fill::EvenOdd, Affine::IDENTITY, RED, None, &path, AntiAliasing::Enabled));
+    assert_pixel(&l, 5, 5, rgba(RED, 1.0));
+    assert_pixel(&l, 15, 15, NOTHING);
+}
+
+#[test]
+fn concave_path_is_filled_exactly() {
+    let path = BezPath::from_svg("M0 0 L30 0 L30 10 L10 10 L10 30 L0 30 Z").unwrap();
+    let l = paint(|s| fill(s, &path, RED));
+    assert_pixel(&l, 5, 25, rgba(RED, 1.0));
+    assert_pixel(&l, 20, 20, NOTHING);
+}
+
+#[test]
+fn one_pixel_border_is_crisp() {
+    let l = paint(|s| s.stroke(&Stroke::new(1.0), Affine::IDENTITY, RED, None, &RoundedRect::new(0.5, 0.5, 39.5, 39.5, 8.), AntiAliasing::Enabled));
+    assert_pixel(&l, 20, 0, rgba(RED, 1.0));
+    assert_pixel(&l, 20, 1, NOTHING);
+    assert_pixel(&l, 20, 20, NOTHING);
+    assert_pixel(&l, 0, 0, NOTHING);
+}
+
+// ---- layers ----
+
+#[test]
+fn layer_opacity_ends_with_the_layer() {
+    let r = Rect::new(0., 0., 10., 10.);
+    let l = paint(|s| {
+        s.push_layer(Fill::NonZero, BlendMode::default(), 0.5, Affine::IDENTITY, &Rect::new(0., 0., 100., 100.), None, None);
+        fill(s, &r, RED);
+        s.pop_layer();
+        fill(s, &(r + Vec2::new(20., 0.)), RED);
+    });
+    assert_pixel(&l, 5, 5, rgba(RED, 0.5));
+    assert_pixel(&l, 25, 5, rgba(RED, 1.0));
+}
+
+#[test]
+fn clip_cuts_fills_until_popped() {
+    let l = paint(|s| {
+        clip(s, &Rect::new(0., 0., 10., 10.));
+        fill(s, &Rect::new(0., 0., 30., 10.), RED);
+        s.pop_layer();
+        fill(s, &Rect::new(0., 20., 30., 30.), RED);
+    });
+    assert_pixel(&l, 9, 5, rgba(RED, 1.0));
+    assert_pixel(&l, 10, 5, NOTHING);
+    assert_pixel(&l, 25, 25, rgba(RED, 1.0));
+}
+
+#[test]
+fn nested_clips_intersect() {
+    let l = paint(|s| {
+        clip(s, &Rect::new(0., 0., 20., 20.));
+        clip(s, &Rect::new(10., 0., 40., 20.));
+        fill(s, &Rect::new(0., 0., 40., 20.), RED);
+    });
+    assert_pixel(&l, 5, 5, NOTHING);
+    assert_pixel(&l, 15, 5, rgba(RED, 1.0));
+    assert_pixel(&l, 25, 5, NOTHING);
+}
+
+/// A progress bar: a square fill inside a rounded box with `overflow: hidden`.
+#[test]
+fn rounded_clip_rounds_its_content() {
+    let l = paint(|s| {
+        clip(s, &RoundedRect::new(0., 0., 100., 20., 10.));
+        fill(s, &Rect::new(0., 0., 50., 20.), RED);
+    });
+    assert_pixel(&l, 0, 0, NOTHING);
+    assert_pixel(&l, 25, 0, rgba(RED, 1.0));
+    assert_pixel(&l, 49, 19, rgba(RED, 1.0));
+    assert_pixel(&l, 50, 10, NOTHING);
+}
+
+#[test]
+fn mask_content_is_not_painted() {
+    let r = Rect::new(0., 0., 10., 10.);
+    let l = paint(|s| {
+        fill(s, &r, RED);
+        s.push_mask_layer(Fill::NonZero, MaskMode::Alpha, Affine::IDENTITY, &r);
+        fill(s, &r, BLUE);
+        s.pop_layer();
+    });
+    assert_pixel(&l, 5, 5, rgba(RED, 1.0));
+}
+
+// ---- text ----
+
+#[test]
+fn text_inside_a_clip_needs_no_hardware_clip() {
+    let l = paint(|s| { clip(s, &Rect::new(0., 0., 100., 100.)); text(s, 50., 50.) });
+    assert_eq!(l.batches.len(), 1);
+    assert_eq!(l.batches[0].clip, None);
+}
+
+#[test]
+fn text_crossing_a_clip_gets_a_hardware_clip() {
+    let r = Rect::new(0., 0., 52., 100.);
+    let l = paint(|s| { clip(s, &r); text(s, 50., 50.) });
+    assert_eq!(l.batches.len(), 1);
+    assert_eq!(l.batches[0].clip, Some(r));
+}
+
+#[test]
+fn text_outside_a_clip_is_dropped() {
+    let l = paint(|s| { clip(s, &Rect::new(0., 0., 10., 10.)); text(s, 500., 500.) });
+    assert!(l.batches.is_empty());
+}
+
+// ---- merging ----
+
+#[test]
+fn separate_boxes_with_text_share_one_mesh() {
+    let l = paint(|s| for i in 0..40 {
+        let x = i as f64 * 50.;
+        fill(s, &Rect::new(x, 0., x + 40., 40.), RED);
+        text(s, x as f32 + 10., 20.);
+    });
+    assert_eq!(meshes(&l).count(), 1);
+    assert_pixel(&l, 39 * 50 + 5, 5, rgba(RED, 1.0));
+}
+
+#[test]
+fn box_over_text_stays_above_it() {
+    let l = paint(|s| {
+        fill(s, &Rect::new(0., 0., 40., 40.), RED);
+        text(s, 10., 20.);
+        fill(s, &Rect::new(0., 0., 40., 40.), BLUE);
+    });
+    let order: Vec<_> = l.batches.iter().flat_map(|b| &b.ops).map(|o| matches!(o, Op::Glyphs(_))).collect();
+    assert_eq!(order, [false, true, false]);
+}
+
+#[test]
+fn unclipped_box_does_not_inherit_the_clip_of_earlier_text() {
+    let l = paint(|s| {
+        clip(s, &Rect::new(0., 0., 12., 100.));
+        text(s, 10., 50.);
+        s.pop_layer();
+        fill(s, &Rect::new(0., 0., 200., 100.), RED);
+    });
+    assert_eq!(l.batches.iter().map(|b| b.clip.is_some()).collect::<Vec<_>>(), [true, false]);
+}
+
+// ---- gradients and images ----
+
+#[test]
+fn gradient_hits_every_stop() {
+    let g = Gradient::new_linear((0., 0.), (100., 0.)).with_stops([(0.0, RED), (0.5, BLUE), (1.0, RED)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 100., 10.), &g));
+    assert_pixel(&l, 0, 5, rgba(RED, 1.0));
+    assert_pixel(&l, 50, 5, rgba(BLUE, 1.0));
+    assert_pixel(&l, 25, 5, [0.5, 0.0, 0.5, 1.0]);
+    assert_pixel(&l, 99, 5, rgba(RED, 1.0));
+}
+
+#[test]
+fn gradient_to_transparent_keeps_its_color() {
+    let g = Gradient::new_linear((0., 0.), (100., 0.)).with_stops([(0.0, RED), (1.0, Color::TRANSPARENT)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 100., 10.), &g));
+    assert_pixel(&l, 50, 5, rgba(RED, 0.5));
+}
+
+#[test]
+fn repeating_gradient_repeats() {
+    let g = Gradient::new_linear((0., 0.), (10., 0.)).with_extend(Extend::Repeat)
+        .with_stops([(0.0, RED), (0.5, RED), (0.5, BLUE), (1.0, BLUE)]);
+    let l = paint(|s| fill(s, &Rect::new(0., 0., 40., 10.), &g));
+    assert_pixel(&l, 2, 5, rgba(RED, 1.0));
+    assert_pixel(&l, 7, 5, rgba(BLUE, 1.0));
+    assert_pixel(&l, 32, 5, rgba(RED, 1.0));
+    assert_pixel(&l, 37, 5, rgba(BLUE, 1.0));
+}
+
+#[test]
+fn image_is_stretched_by_the_transform() {
+    let image = ImageData { data: Blob::new(Arc::new(vec![255u8; 16])), format: ImageFormat::Rgba8, alpha_type: ImageAlphaType::Alpha, width: 2, height: 2 };
+    let brush = ImageBrush::new(image);
+    let l = paint(|s| s.fill(Fill::NonZero, Affine::translate((10., 0.)) * Affine::scale(20.), brush.as_ref(), None, &Rect::new(0., 0., 2., 2.), AntiAliasing::Enabled));
+    let m = meshes(&l).next().expect("a mesh");
+    assert!(m.texture.is_some());
+    let [u, v] = hits(m, &m.uvs, 10, 39)[0];
+    assert!(u < 0.03 && v > 0.97, "uv at the bottom left is {u}, {v}");
+}
+
+// ---- shadows ----
+
+fn shadow(kind: BoxShadowKind) -> DisplayList {
+    let b = NonUniformRoundedRect::from(Rect::new(100., 100., 200., 200.));
+    paint(|s| s.draw_box_shadow(Affine::IDENTITY, &b, Vec2::ZERO, 0.0, 10.0, RED, kind))
+}
+
+#[test]
+fn outer_shadow_fades_outside_and_skips_the_box() {
+    let l = shadow(BoxShadowKind::Outset);
+    assert_pixel(&l, 150, 150, NOTHING);
+    assert_pixel(&l, 101, 150, NOTHING);
+    assert_pixel(&l, 99, 150, rgba(RED, 0.48));
+    assert_pixel(&l, 90, 150, rgba(RED, 0.17));
+    assert_pixel(&l, 60, 150, NOTHING);
+}
+
+#[test]
+fn inner_shadow_fades_inside_and_stays_in_the_box() {
+    let l = shadow(BoxShadowKind::Inset);
+    assert_pixel(&l, 99, 150, NOTHING);
+    assert_pixel(&l, 100, 150, rgba(RED, 0.48));
+    assert_pixel(&l, 110, 150, rgba(RED, 0.15));
+    assert_pixel(&l, 150, 150, NOTHING);
+}
+
+#[test]
+fn shadow_is_clipped() {
+    let b = NonUniformRoundedRect::from(Rect::new(100., 100., 200., 200.));
+    let l = paint(|s| {
+        clip(s, &Rect::new(0., 0., 300., 150.));
+        s.draw_box_shadow(Affine::IDENTITY, &b, Vec2::ZERO, 0.0, 10.0, RED, BoxShadowKind::Outset);
+    });
+    assert_pixel(&l, 99, 140, rgba(RED, 0.48));
+    assert_pixel(&l, 99, 160, NOTHING);
+}
+
+/// Labels are usually exactly as wide as their box.
+#[test]
+fn text_that_fits_its_box_needs_no_hardware_clip() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/addons/hudml/fonts/NotoSans-Regular.ttf");
+    let font = FontData::new(Blob::new(Arc::new(std::fs::read(path).unwrap())), 0);
+    // Blitz rounds boxes to whole pixels: up to one missing pixel is not a reason to clip.
+    const ONE: u32 = 20; // the digit 1, 5.72 px wide at 10 px
+    let draw = |right: f64| paint(|s| {
+        clip(s, &Rect::new(50., 0., right, 100.));
+        s.draw_glyphs(&font, 10.0, false, &[], Vec2::ZERO, Fill::NonZero, RED, 1.0, Affine::IDENTITY, None, [Glyph { id: ONE, x: 50., y: 50. }].into_iter(), AntiAliasing::Enabled);
+    });
+    assert_eq!(draw(55.0).batches[0].clip, None);
+    assert!(draw(53.0).batches[0].clip.is_some());
+}

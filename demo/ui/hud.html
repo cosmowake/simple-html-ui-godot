@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --panel: rgba(16, 20, 28, .82); --line: rgba(255,255,255,.14); --accent: #e0a84a; }
+html, body { height: 100%; background: transparent; }
+body { font: 14px/1.35 "Noto Sans", sans-serif; color: #e8e6df; display: grid; grid-template-columns: 300px 1fr 300px; grid-template-rows: auto 1fr auto; gap: 16px; padding: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-bottom: 8px; }
+.vitals { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 6px; }
+.bar { position: relative; height: 20px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.5); }
+.fill { height: 100%; transition: width .3s ease; }
+.hp .fill { background: linear-gradient(90deg, #8e2f2a, #d9554a); }
+.mp .fill { background: linear-gradient(90deg, #23507f, #4a90d9); }
+.st .fill { background: linear-gradient(90deg, #3f6f2c, #7fb84f); }
+.val { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 20px; }
+.quests { grid-area: 1 / 3; } .quests ul { list-style: none; }
+.quest { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.qt { flex: 1; } .qp { opacity: .7; } .quest.done .qt { text-decoration: line-through; opacity: .5; }
+.inv { grid-area: 2 / 3 / 4 / 4; align-self: start; }
+.grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.slot { position: relative; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,.05); overflow: hidden; }
+.slot:hover { border-color: var(--accent); } .slot.rare { border-color: #a66bd6; } .slot.sel { border: 2px solid var(--accent); background: rgba(224,168,74,.2); }
+.slot > *, .skill > * { pointer-events: none; }
+.icon { position: absolute; inset: 8px; border-radius: 4px; }
+.qty { position: absolute; right: 4px; bottom: 1px; font-size: 11px; }
+.log { grid-area: 3 / 1; height: 170px; overflow: hidden; } .msg { margin-bottom: 4px; } .msg em { opacity: .6; } .msg strong { color: var(--accent); }
+.skills { grid-area: 3 / 2; align-self: end; justify-self: center; display: flex; gap: 8px; }
+.skill { position: relative; width: 52px; height: 52px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; transition: transform .15s; }
+.skill:hover { transform: scale(1.08); } .key { position: absolute; left: 5px; top: 2px; font-size: 11px; opacity: .8; } .cd { font-size: 18px; font-weight: bold; }
+</style></head><body>
+<section class="panel vitals"><h2>Состояние</h2><div class="bar hp"><div class="fill" id="hp-fill" style="width:72%"></div><span class="val" id="hp-val">72 / 100</span></div>
+<div class="bar mp"><div class="fill" id="mp-fill" style="width:45%"></div><span class="val" id="mp-val">45 / 100</span></div>
+<div class="bar st"><div class="fill" id="st-fill" style="width:90%"></div><span class="val" id="st-val">90 / 100</span></div></section>
+<section class="panel quests"><h2>Задания</h2><ul><li class="quest"><span class="dot"></span><span class="qt">Найти старый маяк</span><span class="qp">0/1</span></li>
+<li class="quest"><span class="dot"></span><span class="qt">Собрать сосновую смолу</span><span class="qp">7/12</span></li>
+<li class="quest"><span class="dot"></span><span class="qt">Вернуть карту лоцмана</span><span class="qp">1/1</span></li>
+<li class="quest"><span class="dot"></span><span class="qt">Repair the bridge</span><span class="qp">3/5</span></li>
+<li class="quest"><span class="dot"></span><span class="qt">Talk to the keeper</span><span class="qp">0/1</span></li></ul></section>
+<section class="panel inv"><h2>Инвентарь</h2><div class="grid"><div class="slot rare"><i class="icon" style="background:hsl(0 60% 45%)"></i><b class="qty">1</b></div>
+<div class="slot"><i class="icon" style="background:hsl(37 60% 45%)"></i><b class="qty">14</b></div>
+<div class="slot"><i class="icon" style="background:hsl(74 60% 45%)"></i><b class="qty">27</b></div>
+<div class="slot"><i class="icon" style="background:hsl(111 60% 45%)"></i><b class="qty">40</b></div>
+<div class="slot"><i class="icon" style="background:hsl(148 60% 45%)"></i><b class="qty">53</b></div>
+<div class="slot"><i class="icon" style="background:hsl(185 60% 45%)"></i><b class="qty">66</b></div>
+<div class="slot"><i class="icon" style="background:hsl(222 60% 45%)"></i><b class="qty">79</b></div>
+<div class="slot rare"><i class="icon" style="background:hsl(259 60% 45%)"></i><b class="qty">92</b></div>
+<div class="slot"><i class="icon" style="background:hsl(296 60% 45%)"></i><b class="qty">6</b></div>
+<div class="slot"><i class="icon" style="background:hsl(333 60% 45%)"></i><b class="qty">19</b></div>
+<div class="slot"><i class="icon" style="background:hsl(10 60% 45%)"></i><b class="qty">32</b></div>
+<div class="slot"><i class="icon" style="background:hsl(47 60% 45%)"></i><b class="qty">45</b></div>
+<div class="slot"><i class="icon" style="background:hsl(84 60% 45%)"></i><b class="qty">58</b></div>
+<div class="slot"><i class="icon" style="background:hsl(121 60% 45%)"></i><b class="qty">71</b></div>
+<div class="slot rare"><i class="icon" style="background:hsl(158 60% 45%)"></i><b class="qty">84</b></div>
+<div class="slot"><i class="icon" style="background:hsl(195 60% 45%)"></i><b class="qty">97</b></div>
+<div class="slot"><i class="icon" style="background:hsl(232 60% 45%)"></i><b class="qty">11</b></div>
+<div class="slot"><i class="icon" style="background:hsl(269 60% 45%)"></i><b class="qty">24</b></div>
+<div class="slot"><i class="icon" style="background:hsl(306 60% 45%)"></i><b class="qty">37</b></div>
+<div class="slot"><i class="icon" style="background:hsl(343 60% 45%)"></i><b class="qty">50</b></div>
+<div class="slot"><i class="icon" style="background:hsl(20 60% 45%)"></i><b class="qty">63</b></div>
+<div class="slot rare"><i class="icon" style="background:hsl(57 60% 45%)"></i><b class="qty">76</b></div>
+<div class="slot"><i class="icon" style="background:hsl(94 60% 45%)"></i><b class="qty">89</b></div>
+<div class="slot"><i class="icon" style="background:hsl(131 60% 45%)"></i><b class="qty">3</b></div>
+<div class="slot"><i class="icon" style="background:hsl(168 60% 45%)"></i><b class="qty">16</b></div>
+<div class="slot"><i class="icon" style="background:hsl(205 60% 45%)"></i><b class="qty">29</b></div>
+<div class="slot"><i class="icon" style="background:hsl(242 60% 45%)"></i><b class="qty">42</b></div>
+<div class="slot"><i class="icon" style="background:hsl(279 60% 45%)"></i><b class="qty">55</b></div>
+<div class="slot rare"><i class="icon" style="background:hsl(316 60% 45%)"></i><b class="qty">68</b></div>
+<div class="slot"><i class="icon" style="background:hsl(353 60% 45%)"></i><b class="qty">81</b></div>
+<div class="slot"><i class="icon" style="background:hsl(30 60% 45%)"></i><b class="qty">94</b></div>
+<div class="slot"><i class="icon" style="background:hsl(67 60% 45%)"></i><b class="qty">8</b></div>
+<div class="slot"><i class="icon" style="background:hsl(104 60% 45%)"></i><b class="qty">21</b></div>
+<div class="slot"><i class="icon" style="background:hsl(141 60% 45%)"></i><b class="qty">34</b></div>
+<div class="slot"><i class="icon" style="background:hsl(178 60% 45%)"></i><b class="qty">47</b></div>
+<div class="slot rare"><i class="icon" style="background:hsl(215 60% 45%)"></i><b class="qty">60</b></div>
+<div class="slot"><i class="icon" style="background:hsl(252 60% 45%)"></i><b class="qty">73</b></div>
+<div class="slot"><i class="icon" style="background:hsl(289 60% 45%)"></i><b class="qty">86</b></div>
+<div class="slot"><i class="icon" style="background:hsl(326 60% 45%)"></i><b class="qty">99</b></div>
+<div class="slot"><i class="icon" style="background:hsl(3 60% 45%)"></i><b class="qty">13</b></div></div></section>
+<section class="panel log"><h2>Журнал</h2><p class="msg"><em>[12:00]</em> <strong>Лира:</strong> сообщение номер 0, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:01]</em> <strong>Лира:</strong> сообщение номер 1, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:02]</em> <strong>Лира:</strong> сообщение номер 2, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:03]</em> <strong>Лира:</strong> сообщение номер 3, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:04]</em> <strong>Лира:</strong> сообщение номер 4, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:05]</em> <strong>Лира:</strong> сообщение номер 5, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:06]</em> <strong>Лира:</strong> сообщение номер 6, достаточно длинное, чтобы перенестись на вторую строку.</p>
+<p class="msg"><em>[12:07]</em> <strong>Лира:</strong> сообщение номер 7, достаточно длинное, чтобы перенестись на вторую строку.</p></section>
+<section class="skills"><button class="skill"><span class="key">1</span><span class="cd">3</span></button>
+<button class="skill"><span class="key">2</span><span class="cd">6</span></button>
+<button class="skill"><span class="key">3</span><span class="cd">9</span></button>
+<button class="skill"><span class="key">4</span><span class="cd">12</span></button>
+<button class="skill"><span class="key">5</span><span class="cd">15</span></button>
+<button class="skill"><span class="key">6</span><span class="cd">18</span></button>
+<button class="skill"><span class="key">7</span><span class="cd">21</span></button>
+<button class="skill"><span class="key">8</span><span class="cd">24</span></button></section>
+</body></html>

@@ -1,0 +1,21 @@
+[package]
+name = "hudml"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot.workspace = true
+hudml-core = { path = "../core" }
+blitz-dom.workspace = true
+blitz-html.workspace = true
+blitz-traits.workspace = true
+blitz-paint.workspace = true
+peniko.workspace = true
+parley.workspace = true
+percent-encoding = "2.3"
+data-url = "0.3"

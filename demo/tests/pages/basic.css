@@ -1,0 +1,14 @@
+@font-face { font-family: "Display"; src: url("../../addons/hudml/fonts/NotoSans-Bold.ttf"); }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font: 16px/20px "Noto Sans"; color: #fff; }
+#box { position: absolute; left: 20px; top: 20px; width: 100px; height: 50px; background: #ff0000; }
+#box.on { background: #0000ff; }
+#button { position: absolute; left: 20px; top: 100px; width: 100px; height: 40px; background: #008000; }
+#button:hover { background: #ffff00; }
+#bar { position: absolute; left: 200px; top: 20px; width: 20px; height: 20px; background: #ff00ff; transition: width 600ms linear; }
+#grad { position: absolute; left: 200px; top: 60px; width: 100px; height: 20px; background: linear-gradient(90deg, #000, #fff); }
+#pic { position: absolute; left: 200px; top: 100px; width: 40px; height: 40px; }
+#label { position: absolute; left: 20px; top: 160px; }
+#title { position: absolute; left: 20px; top: 190px; font-family: "Display"; }
+#list { position: absolute; left: 200px; top: 160px; width: 100px; height: 60px; overflow: scroll; }
+#list div { height: 60px; }

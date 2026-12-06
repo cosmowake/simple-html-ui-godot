@@ -1,0 +1,21 @@
+[package]
+name = "probe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+hudml-core = { path = "../core" }
+blitz-dom.workspace = true
+blitz-html.workspace = true
+blitz-traits.workspace = true
+blitz-paint.workspace = true
+anyrender.workspace = true
+peniko.workspace = true
+parley.workspace = true
+
+[features]
+# Prints Blitz's own per-phase timings on every resolve.
+phases = ["blitz-dom/log-phase-times"]

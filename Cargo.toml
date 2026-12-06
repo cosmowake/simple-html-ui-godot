@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/gdext", "crates/probe"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+
+[workspace.dependencies]
+# Blitz is in beta and breaks its API between releases: keep exact pins.
+blitz-dom    = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "woff", "floats"] }
+blitz-html   = { version = "=0.3.0-beta.6", default-features = false }
+blitz-traits = { version = "=0.3.0-beta.6", default-features = false }
+blitz-paint  = { version = "=0.3.0-beta.6", default-features = false, features = ["svg"] }
+anyrender    = "0.15"
+peniko       = "0.6"
+parley       = { version = "0.13", default-features = false, features = ["std"] }
+godot        = { version = "=0.5.6", features = ["api-4-6"] }
+
+# Debug builds of Stylo are unusably slow, so dependencies are always optimized.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+
+[profile.mobile]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
