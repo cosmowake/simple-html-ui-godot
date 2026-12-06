@@ -12,7 +12,8 @@ use peniko::{
     kurbo::{Affine, PathEl, Point, Rect, Vec2, flatten},
 };
 
-const TOLERANCE: f64 = 0.1;
+/// How far a straight line may stray from the curve it replaces, in pixels.
+const TOLERANCE: f64 = 0.2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Vertex {
@@ -266,7 +267,11 @@ impl Convex {
     pub fn outlined(&self, width: f64) -> Vec<Triangle> {
         let half = width / 2.0;
         let (core, coverage) = ((half - 0.5).max(0.0), width.min(1.0));
-        self.bands(&[(half.max(0.5) + 0.5, 0.0), (core, coverage), (-core, coverage), (-half.max(0.5) - 0.5, 0.0)])
+        let edge = half.max(0.5) + 0.5;
+        if core == 0.0 {
+            return self.bands(&[(edge, 0.0), (0.0, coverage), (-edge, 0.0)]);
+        }
+        self.bands(&[(edge, 0.0), (core, coverage), (-core, coverage), (-edge, 0.0)])
     }
 }
 

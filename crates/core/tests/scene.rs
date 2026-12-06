@@ -352,3 +352,25 @@ fn text_that_fits_its_box_needs_no_hardware_clip() {
     assert_eq!(draw(55.0).batches[0].clip, None);
     assert!(draw(53.0).batches[0].clip.is_some());
 }
+
+// ---- cost ----
+
+fn area(t: &[[f32; 2]]) -> f32 {
+    ((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0])).abs() / 2.0
+}
+
+#[test]
+fn thin_border_has_no_invisible_triangles() {
+    let l = paint(|s| s.stroke(&Stroke::new(1.0), Affine::IDENTITY, RED, None, &RoundedRect::new(0.5, 0.5, 39.5, 39.5, 8.), AntiAliasing::Enabled));
+    let m = meshes(&l).next().unwrap();
+    let empty = m.positions.chunks(3).filter(|t| area(t) < 1e-6).count();
+    assert_eq!(empty, 0, "of {} triangles", m.positions.len() / 3);
+}
+
+/// A slot in an inventory at 2x: there are many of these on a page.
+#[test]
+fn small_rounded_box_is_cheap() {
+    let l = paint(|s| fill(s, &RoundedRect::new(0., 0., 80., 80., 12.), RED));
+    let n = meshes(&l).next().unwrap().positions.len() / 3;
+    assert!(n <= 75, "{n} triangles");
+}
