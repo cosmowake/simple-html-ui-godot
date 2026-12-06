@@ -86,6 +86,8 @@ pub struct Mesh {
 pub struct Texture {
     pub image: ImageData,
     pub repeat: bool,
+    /// Blend neighboring pixels when the picture is stretched.
+    pub smooth: bool,
 }
 
 #[derive(Debug)]

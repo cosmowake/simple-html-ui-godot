@@ -4,6 +4,7 @@
 pub mod display_list;
 mod geometry;
 mod paint;
+mod raster;
 mod scene_builder;
 
 pub use scene_builder::SceneBuilder;

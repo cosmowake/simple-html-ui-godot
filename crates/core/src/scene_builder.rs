@@ -7,10 +7,10 @@ use std::{
 
 use anyrender::{
     AntiAliasing, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect, NormalizedCoord,
-    PaintRef, PaintScene, RenderContext,
+    PaintRef, PaintScene, RenderContext, filters::FilterEffect,
 };
 use peniko::{
-    BlendMode, Color, Compose, Fill, FontData, StyleRef,
+    BlendMode, Color, Compose, Fill, FontData, ImageData, StyleRef,
     kurbo::{self, Affine, PathEl, Point, Rect, Shape, Stroke, StrokeOpts, Vec2},
 };
 
@@ -19,7 +19,8 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, instance::{LocationRef, Size}};
 use crate::{
     display_list::{Batch, DisplayList, GlyphRun, Mesh, MeshOp, Op, Texture},
     geometry::{Convex, Triangle, blurred_box, bounds, contains, contours, overlaps, tessellate},
-    paint::Brush,
+    paint::{Brush, Rgba},
+    raster::{location, picture, text_outlines},
 };
 
 const TOLERANCE: f64 = 0.1;
@@ -51,6 +52,8 @@ struct Layer {
     clip: Option<Convex>,
     /// Includes the opacity of the layers around it.
     alpha: f32,
+    /// How much to blur text, as a standard deviation in pixels.
+    blur: f64,
 }
 
 impl SceneBuilder {
@@ -98,11 +101,15 @@ impl SceneBuilder {
         self.layers.last().map_or(1.0, |l| l.alpha)
     }
 
+    fn blur(&self) -> f64 {
+        self.layers.last().map_or(0.0, |l| l.blur)
+    }
+
     fn hidden(&self) -> bool {
         self.layers.iter().any(|l| l.clip.is_none()) || self.alpha() <= 0.0
     }
 
-    fn push(&mut self, transform: Affine, clip: &impl Shape, alpha: f32, visible: bool) {
+    fn push(&mut self, transform: Affine, clip: &impl Shape, alpha: f32, visible: bool, blur: f64) {
         let path: Vec<PathEl> = clip.path_elements(TOLERANCE).collect();
         let key = self.start_key(0, &path, transform).finish();
         let outlines = contours(path, transform);
@@ -112,7 +119,7 @@ impl SceneBuilder {
             Err(outlines) if outlines.is_empty() => None,
             Err(outlines) => Convex::from_rect(bounds(outlines.into_iter().flatten())),
         };
-        self.layers.push(Layer { key, clip: clip.filter(|_| visible), alpha: self.alpha() * alpha });
+        self.layers.push(Layer { key, clip: clip.filter(|_| visible), alpha: self.alpha() * alpha, blur: self.blur().max(blur) });
     }
 
     fn clips(&self) -> impl Iterator<Item = &Convex> {
@@ -174,6 +181,20 @@ impl SceneBuilder {
         }
     }
 
+    /// False if there is no picture.
+    fn add_text_picture(&mut self, key: u64, color: Rgba, picture: impl FnOnce() -> Option<(ImageData, Rect)>) -> bool {
+        if self.cache.contains_key(&key) {
+            self.add_shape(key, |_| unreachable!());
+            return true;
+        }
+        let Some((image, area)) = picture() else { return false };
+        let Some(shape) = Convex::from_rect(area) else { return false };
+        let to_uv = Affine::scale_non_uniform(1.0 / area.width(), 1.0 / area.height()) * Affine::translate(-area.origin().to_vec2());
+        let brush = Brush::Image { texture: Texture { image, repeat: false, smooth: true }, to_uv, tint: color };
+        self.add_shape(key, |this| brush.shade(&this.clip_triangles(shape.filled())));
+        true
+    }
+
     fn add_glyphs(&mut self, run: GlyphRun, clip: Option<Rect>) {
         for batch in self.list.batches.iter_mut().rev() {
             if batch.clip == clip {
@@ -189,8 +210,10 @@ impl SceneBuilder {
 }
 
 /// The box that a line of text takes up: from its first letter to the end of its last one.
-fn text_bounds(font: &FontData, size: f32, glyphs: &[Glyph]) -> Rect {
-    let metrics = FontRef::from_index(font.data.data(), font.index).map(|f| f.glyph_metrics(Size::new(size), LocationRef::default()));
+fn text_bounds(font: &FontData, size: f32, coords: &[NormalizedCoord], glyphs: &[Glyph]) -> Rect {
+    let location = location(coords);
+    let font = FontRef::from_index(font.data.data(), font.index);
+    let metrics = font.map(|f| f.glyph_metrics(Size::new(size), LocationRef::new(&location)));
     let width = |g: &Glyph| metrics.as_ref().ok().and_then(|m| m.advance_width(GlyphId::new(g.id))).unwrap_or(size);
     let points = glyphs.iter().flat_map(|g| [(g.x, g.y), (g.x + width(g), g.y)]);
     let r = bounds(points.map(|(x, y)| Point::new(x.into(), y.into())));
@@ -225,7 +248,7 @@ fn hash_path(h: &mut impl Hasher, path: &[PathEl]) {
 fn same_texture(a: &Option<Texture>, b: &Option<Texture>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(a), Some(b)) => a.repeat == b.repeat && a.image.data.id() == b.image.data.id(),
+        (Some(a), Some(b)) => a.repeat == b.repeat && a.smooth == b.smooth && a.image.data.id() == b.image.data.id(),
         _ => false,
     }
 }
@@ -244,20 +267,28 @@ impl PaintScene for SceneBuilder {
         alpha: f32,
         transform: Affine,
         clip: &impl Shape,
-        _filter: Option<Arc<Filter>>,
+        filter: Option<Arc<Filter>>,
         _backdrop_filter: Option<Arc<Filter>>,
     ) {
         // Such a layer is a mask for what is under it, like text in `background-clip: text`.
         let is_mask = blend.into().compose == Compose::DestIn;
-        self.push(transform, clip, alpha, !is_mask);
+        // Other filters are not supported, and this one only blurs text: `text-shadow` needs it.
+        let blur = match filter.as_ref().map(|f| f.nodes()) {
+            Some([node]) => match &node.effect {
+                FilterEffect::GaussianBlur(b) => f64::from(b.std_deviation_x) * transform.determinant().abs().sqrt(),
+                _ => 0.0,
+            },
+            _ => 0.0,
+        };
+        self.push(transform, clip, alpha, !is_mask, blur);
     }
 
     fn push_clip_layer(&mut self, _fill: Fill, transform: Affine, clip: &impl Shape) {
-        self.push(transform, clip, 1.0, true);
+        self.push(transform, clip, 1.0, true, 0.0);
     }
 
     fn push_mask_layer(&mut self, _fill: Fill, _mode: MaskMode, transform: Affine, clip: &impl Shape) {
-        self.push(transform, clip, 1.0, false);
+        self.push(transform, clip, 1.0, false, 0.0);
     }
 
     fn pop_layer(&mut self) {
@@ -331,7 +362,7 @@ impl PaintScene for SceneBuilder {
         font: &'a FontData,
         font_size: f32,
         _hint: bool,
-        _normalized_coords: &'a [NormalizedCoord],
+        normalized_coords: &'a [NormalizedCoord],
         embolden: Vec2,
         _style: impl Into<StyleRef<'a>>,
         brush: impl Into<PaintRef<'a>>,
@@ -346,18 +377,23 @@ impl PaintScene for SceneBuilder {
         }
         let Some(brush) = Brush::new(brush.into(), transform) else { return };
         let glyphs: Vec<Glyph> = glyphs.collect();
-        let bounds = transform.transform_rect_bbox(text_bounds(font, font_size, &glyphs));
+        let bounds = transform.transform_rect_bbox(text_bounds(font, font_size, normalized_coords, &glyphs));
+        let blur = self.blur();
+        let [a, b, c, d, ..] = transform.as_coeffs();
+        // Such text becomes a picture.
+        let mut special = blur > 0.0 || b.abs() > 1e-4 || c.abs() > 1e-4 || (a - d).abs() > 1e-4 || a <= 0.0;
         let mut clip: Option<Rect> = None;
         for layer in self.clips() {
-            if !overlaps(layer.bounds, bounds) {
+            if !overlaps(layer.bounds, bounds.inflate(blur * 3.0, blur * 3.0)) {
                 return;
             }
             // Blitz rounds boxes to whole pixels, so text can stick out a little.
+            special |= !layer.is_rect() && !layer.contains_rect(bounds.inflate(-1.0, -1.0));
             if !contains(layer.bounds.inflate(1.0, 1.0), bounds) {
                 clip = Some(clip.map_or(layer.bounds, |c| c.intersect(layer.bounds)));
             }
         }
-        if glyphs.is_empty() || clip.is_some_and(|c| !overlaps(c, bounds)) {
+        if glyphs.is_empty() || (!special && clip.is_some_and(|c| !overlaps(c, bounds))) {
             return;
         }
         let color = brush.with_alpha(brush_alpha * self.alpha()).flat_color();
@@ -367,7 +403,19 @@ impl PaintScene for SceneBuilder {
         hash_floats(&mut key, &transform.as_coeffs());
         glyph_transform.map(|t| t.as_coeffs().map(f64::to_bits)).hash(&mut key);
         glyphs.iter().for_each(|g| (g.id, g.x.to_bits(), g.y.to_bits()).hash(&mut key));
+        normalized_coords.hash(&mut key);
         let key = key.finish();
+        if special {
+            let mut picture_key = self.start_key(4, &[], transform);
+            (key, blur.to_bits()).hash(&mut picture_key);
+            let drawn = self.add_text_picture(picture_key.finish(), color, || {
+                let outlines = text_outlines(font, font_size, normalized_coords, transform, glyph_transform, &glyphs);
+                if outlines.is_empty() { None } else { picture(&outlines, blur) }
+            });
+            if drawn {
+                return;
+            }
+        }
         let run = GlyphRun { font: font.clone(), size: font_size, embolden, glyph_transform, transform, color, glyphs, bounds, key };
         self.add_glyphs(run, clip);
     }

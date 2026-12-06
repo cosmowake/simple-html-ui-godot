@@ -2,12 +2,13 @@
 
 use std::sync::{Arc, LazyLock};
 
-use anyrender::{AntiAliasing, BoxShadowKind, Glyph, MaskMode, NonUniformRoundedRect, PaintRef, PaintScene};
+use anyrender::{AntiAliasing, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect, PaintRef, PaintScene, filters::FilterEffect};
 use hudml_core::{SceneBuilder, display_list::{DisplayList, Mesh, Op}};
 use peniko::{
-    BlendMode, Blob, Color, Extend, Fill, FontData, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat,
+    BlendMode, Blob, Color, Extend, Fill, FontData, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality,
     kurbo::{Affine, BezPath, Rect, RoundedRect, Shape, Stroke, Vec2},
 };
+use skrifa::{FontRef, MetadataProvider};
 
 const RED: Color = Color::from_rgb8(255, 0, 0);
 const BLUE: Color = Color::from_rgb8(0, 0, 255);
@@ -586,4 +587,132 @@ fn radial_gradient_follows_its_brush_transform() {
     assert_pixel(&l, 50, 50, rgba(RED, 1.0));
     assert_pixel(&l, 70, 50, [0.5, 0.0, 0.5, 1.0]);
     assert_pixel(&l, 50, 60, [0.5, 0.0, 0.5, 1.0]);
+}
+
+// ---- soft cuts ----
+
+#[test]
+fn shadow_is_smooth_where_the_box_cuts_it() {
+    let shape = RoundedRect::new(0., 0., 100., 100., 50.);
+    let l = paint(|s| s.draw_box_shadow(Affine::IDENTITY, &shape.into(), Vec2::ZERO, 10.0, 0.0, RED, BoxShadowKind::Outset));
+    let edge = pixel(&l, 85, 85)[3];
+    assert!((0.2..0.9).contains(&edge), "{edge}");
+    assert_pixel(&l, 88, 88, rgba(RED, 1.0));
+    assert_pixel(&l, 83, 83, NOTHING);
+    assert_pixel(&l, 50, 50, NOTHING);
+}
+
+#[test]
+fn free_form_shape_is_smooth_where_a_round_clip_cuts_it() {
+    let mut path = Rect::new(0., 0., 100., 100.).to_path(0.1);
+    path.extend(Rect::new(45., 45., 55., 55.).to_path(0.1));
+    let l = paint(|s| {
+        clip(s, &RoundedRect::new(0., 0., 100., 100., 50.));
+        s.fill(Fill::EvenOdd, Affine::IDENTITY, RED, None, &path, AntiAliasing::Enabled);
+    });
+    let edge = pixel(&l, 85, 85)[3];
+    assert!((0.1..0.7).contains(&edge), "{edge}");
+    assert_pixel(&l, 80, 80, rgba(RED, 1.0));
+    assert_pixel(&l, 88, 88, NOTHING);
+    assert_pixel(&l, 50, 50, NOTHING);
+}
+
+// ---- pictures ----
+
+fn picture(quality: ImageQuality, width: f64) -> DisplayList {
+    let data = ImageData {
+        data: Blob::new(Arc::new(vec![255u8; 16])),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+        width: 2,
+        height: 2,
+    };
+    // Blitz asks for repetition even if the picture fits exactly.
+    let brush = ImageBrush::new(data).with_extend(Extend::Repeat).with_quality(quality);
+    paint(|s| fill(s, &RoundedRect::new(0., 0., width, 2., 0.3), brush.as_ref()))
+}
+
+fn texture(list: &DisplayList) -> hudml_core::display_list::Texture {
+    meshes(list).next().unwrap().texture.unwrap()
+}
+
+#[test]
+fn picture_shown_once_does_not_bleed_over_its_edge() {
+    assert!(!texture(&picture(ImageQuality::Medium, 2.)).repeat);
+    assert!(texture(&picture(ImageQuality::Medium, 6.)).repeat);
+}
+
+#[test]
+fn pixelated_picture_is_not_smoothed() {
+    assert!(texture(&picture(ImageQuality::Medium, 2.)).smooth);
+    assert!(!texture(&picture(ImageQuality::Low, 2.)).smooth);
+}
+
+// ---- text that Godot cannot draw by itself ----
+
+/// The letter H, 100 px tall font: stems at x 10..19 and 55..64, from y -71 to 0.
+fn letter(s: &mut SceneBuilder, transform: Affine) {
+    static FONT: LazyLock<FontData> = LazyLock::new(|| {
+        FontData::new(Blob::new(Arc::new(include_bytes!("../../../demo/addons/hudml/fonts/NotoSans-Regular.ttf"))), 0)
+    });
+    let id = FontRef::new(FONT.data.data()).unwrap().charmap().map('H').unwrap().to_u32();
+    let glyphs = [Glyph { id, x: 0., y: 0. }].into_iter();
+    s.draw_glyphs(&FONT, 100.0, false, &[], Vec2::ZERO, Fill::NonZero, RED, 1.0, transform, None, glyphs, AntiAliasing::Enabled);
+}
+
+fn is_drawn_by_godot(l: &DisplayList) -> bool {
+    l.batches.iter().flat_map(|b| &b.ops).any(|op| matches!(op, Op::Glyphs(_)))
+}
+
+#[test]
+fn plain_text_is_drawn_by_godot() {
+    assert!(is_drawn_by_godot(&paint(|s| letter(s, Affine::translate((0., 100.)) * Affine::scale(2.0)))));
+    let in_round_box = paint(|s| {
+        clip(s, &RoundedRect::new(-50., 0., 150., 150., 20.));
+        letter(s, Affine::translate((0., 100.)));
+    });
+    assert!(is_drawn_by_godot(&in_round_box));
+}
+
+#[test]
+fn text_is_cut_by_round_corners() {
+    let l = paint(|s| {
+        clip(s, &RoundedRect::new(0., 20., 100., 120., 50.));
+        letter(s, Affine::translate((0., 100.)));
+    });
+    assert!(!is_drawn_by_godot(&l));
+    assert_pixel(&l, 14, 31, NOTHING); // the stem, outside the circle
+    assert_pixel(&l, 14, 70, rgba(RED, 1.0)); // the same stem, inside
+    assert_pixel(&l, 35, 50, NOTHING); // between the stems
+}
+
+#[test]
+fn rotated_text_is_sharp() {
+    let l = paint(|s| letter(s, Affine::translate((100., 0.)) * Affine::rotate(std::f64::consts::FRAC_PI_2)));
+    assert!(!is_drawn_by_godot(&l));
+    assert_pixel(&l, 130, 14, rgba(RED, 1.0));
+    assert_pixel(&l, 130, 7, NOTHING);
+    assert_pixel(&l, 115, 30, NOTHING);
+}
+
+#[test]
+fn blurred_text_shadow_is_soft() {
+    let blur = |sigma: f32| {
+        paint(|s| {
+            let area = Rect::new(-20., 0., 100., 140.);
+            let filter = Arc::new(Filter::single(FilterEffect::blur(sigma), area));
+            s.push_layer(Fill::NonZero, BlendMode::default(), 1.0, Affine::IDENTITY, &area, Some(filter), None);
+            letter(s, Affine::translate((0., 100.)));
+            s.pop_layer();
+        })
+    };
+    for sigma in [3.0, 9.0] {
+        let l = blur(sigma);
+        let alpha = |x| pixel(&l, x, 90)[3];
+        assert!(!is_drawn_by_godot(&l));
+        assert!((0.3..0.95).contains(&alpha(14)), "on the stem {}", alpha(14));
+        assert!((0.04..0.5).contains(&alpha(23)), "next to it {}", alpha(23));
+        assert!(alpha(14) > alpha(19) && alpha(19) > alpha(23));
+    }
+    assert!(pixel(&blur(9.0), 28, 90)[3] > pixel(&blur(3.0), 28, 90)[3]);
 }

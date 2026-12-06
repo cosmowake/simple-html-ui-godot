@@ -170,53 +170,72 @@ impl Convex {
         Convex::new(poly.into_iter().map(|v| v.pos).collect())
     }
 
+    /// The part of the triangles inside this polygon.
     pub fn clip(&self, triangles: Vec<Triangle>) -> Vec<Triangle> {
+        self.mask(triangles, true)
+    }
+
+    /// The part of the triangles outside this polygon.
+    pub fn cut_out(&self, triangles: Vec<Triangle>) -> Vec<Triangle> {
+        self.mask(triangles, false)
+    }
+
+    fn mask(&self, triangles: Vec<Triangle>, keep_inside: bool) -> Vec<Triangle> {
+        // A cut between two pixels is sharp, any other fades over one pixel.
+        let soft = if self.is_pixel_aligned_rect() { 0.0 } else { 0.5 };
+        let reach = self.bounds.inflate(soft, soft);
         let mut out = Vec::with_capacity(triangles.len());
         for t in triangles {
-            let b = bounds(t.iter().map(|v| v.pos));
-            if self.contains_rect(b) {
-                out.push(t);
-            } else if overlaps(b, self.bounds) {
-                fan(&self.keep_inside(t.to_vec()), &mut out);
+            let apart = !overlaps(bounds(t.iter().map(|v| v.pos)), reach)
+                || (0..self.points.len()).any(|i| t.iter().all(|v| self.distance(i, v.pos) >= soft));
+            if apart {
+                if !keep_inside {
+                    out.push(t);
+                }
+                continue;
+            }
+            let mut outside = vec![];
+            let mut inside = self.split(t.to_vec(), soft, &mut outside);
+            if !keep_inside {
+                outside.iter().for_each(|p| fan(p, &mut out));
+            }
+            if soft > 0.0 {
+                let mut edge = vec![];
+                inside = self.split(inside, -soft, &mut edge);
+                for piece in &mut edge {
+                    for v in piece.iter_mut() {
+                        let out_by = (0..self.points.len()).map(|i| self.distance(i, v.pos)).fold(f64::MIN, f64::max);
+                        let fade = (0.5 + out_by).clamp(0.0, 1.0);
+                        v.coverage *= if keep_inside { 1.0 - fade } else { fade };
+                    }
+                    fan(piece, &mut out);
+                }
+            }
+            if keep_inside {
+                fan(&inside, &mut out);
             }
         }
         out
     }
 
-    pub fn cut_out(&self, triangles: Vec<Triangle>) -> Vec<Triangle> {
-        let mut out = Vec::with_capacity(triangles.len());
-        for t in triangles {
-            if !overlaps(bounds(t.iter().map(|v| v.pos)), self.bounds) {
-                out.push(t);
-                continue;
-            }
-            // Most triangles are all inside or all outside: only the rest are worth cutting up.
-            let edges = 0..self.points.len();
-            let outside = |i: usize| t.iter().all(|v| self.distance(i, v.pos) >= 0.0);
-            if edges.clone().any(outside) {
-                out.push(t);
-                continue;
-            }
-            let crossed: Vec<usize> = edges.filter(|&i| t.iter().any(|v| self.distance(i, v.pos) > 0.0)).collect();
-            if crossed.is_empty() {
-                continue;
-            }
-            let mut rest = t.to_vec();
-            for i in crossed {
-                fan(&cut(&rest, |p| -self.distance(i, p)), &mut out);
-                rest = cut(&rest, |p| self.distance(i, p));
-                if rest.is_empty() {
-                    break;
-                }
+    /// Cuts a polygon along the edges of this one, moved outward by `offset`. Returns the part inside.
+    fn split(&self, mut poly: Vec<Vertex>, offset: f64, outside: &mut Vec<Vec<Vertex>>) -> Vec<Vertex> {
+        for i in 0..self.points.len() {
+            if poly.iter().any(|v| self.distance(i, v.pos) > offset) {
+                outside.push(cut(&poly, |p| offset - self.distance(i, p)));
+                poly = cut(&poly, |p| self.distance(i, p) - offset);
             }
         }
-        out
+        poly
+    }
+
+    pub fn is_rect(&self) -> bool {
+        self.points.len() == 4 && self.normals.iter().all(|n| n.x.abs() < 1e-3 || n.y.abs() < 1e-3)
     }
 
     fn is_pixel_aligned_rect(&self) -> bool {
-        self.points.len() == 4
+        self.is_rect()
             && self.points.iter().all(|p| (p.x - p.x.round()).abs() < 0.01 && (p.y - p.y.round()).abs() < 0.01)
-            && self.normals.iter().all(|n| n.x.abs() < 1e-3 || n.y.abs() < 1e-3)
     }
 
     /// Outlines at several distances from the edge, joined by bands of triangles.

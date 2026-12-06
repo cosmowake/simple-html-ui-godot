@@ -9,7 +9,7 @@ use godot::{
     classes::{
         Image, ImageTexture, RenderingServer, TextServer, TextServerManager,
         image::Format,
-        rendering_server::CanvasItemTextureRepeat,
+        rendering_server::{CanvasItemTextureFilter, CanvasItemTextureRepeat},
         text_server::{FontAntialiasing, Hinting, SubpixelPositioning},
     },
     prelude::*,
@@ -126,6 +126,8 @@ impl Emitter {
         let Some(rid) = self.texture(texture) else { return };
         let repeat = if texture.repeat { CanvasItemTextureRepeat::ENABLED } else { CanvasItemTextureRepeat::DISABLED };
         rs.canvas_item_set_default_texture_repeat(item, repeat);
+        let filter = if texture.smooth { CanvasItemTextureFilter::LINEAR } else { CanvasItemTextureFilter::NEAREST };
+        rs.canvas_item_set_default_texture_filter(item, filter);
         let uvs: PackedVector2Array = mesh.uvs.iter().map(|p| Vector2::new(p[0], p[1])).collect();
         rs.canvas_item_add_triangle_array_ex(item, &indices, &points, &colors).uvs(&uvs).texture(rid).done();
     }

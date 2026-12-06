@@ -8,7 +8,7 @@ use std::{
 
 use anyrender::{Paint, PaintRef};
 use peniko::{
-    Blob, Extend, Gradient, GradientKind, ImageAlphaType, ImageData, ImageFormat,
+    Blob, Extend, Gradient, GradientKind, ImageAlphaType, ImageData, ImageFormat, ImageQuality,
     color::Srgb,
     kurbo::{Affine, Point, Rect},
 };
@@ -24,7 +24,7 @@ pub enum Brush {
     Solid(Rgba),
     Linear(Linear),
     Field(Field),
-    Image { texture: Texture, to_uv: Affine, alpha: f32 },
+    Image { texture: Texture, to_uv: Affine, tint: Rgba },
 }
 
 pub struct Linear {
@@ -67,8 +67,8 @@ impl Hash for Brush {
                 [c.x, c.y, a, b].map(f64::to_bits).hash(h);
                 f.stops.iter().for_each(|(at, c)| (at.to_bits(), c.map(f32::to_bits)).hash(h));
             }
-            Self::Image { texture, to_uv, alpha } => {
-                (texture.image.data.id(), texture.repeat, alpha.to_bits()).hash(h);
+            Self::Image { texture, to_uv, tint } => {
+                (texture.image.data.id(), texture.repeat, texture.smooth, tint.map(f32::to_bits)).hash(h);
                 to_uv.as_coeffs().map(f64::to_bits).hash(h);
             }
         }
@@ -86,9 +86,9 @@ impl Brush {
                 let scale = Affine::scale_non_uniform(1.0 / f64::from(image.width), 1.0 / f64::from(image.height));
                 let repeat = [brush.sampler.x_extend, brush.sampler.y_extend].contains(&Extend::Repeat);
                 Some(Self::Image {
-                    texture: Texture { image: image.clone(), repeat },
+                    texture: Texture { image: image.clone(), repeat, smooth: brush.sampler.quality != ImageQuality::Low },
                     to_uv: scale * transform.inverse(),
-                    alpha: brush.sampler.alpha,
+                    tint: [1.0, 1.0, 1.0, brush.sampler.alpha],
                 })
             }
             Paint::Resource(_) | Paint::Custom(_) | Paint::Pattern(_) => None,
@@ -128,7 +128,7 @@ impl Brush {
             Self::Linear(Linear { stops, .. }) | Self::Field(Field { stops, .. }) => {
                 stops.iter_mut().for_each(|s| s.1[3] *= alpha);
             }
-            Self::Image { alpha: a, .. } => *a *= alpha,
+            Self::Image { tint, .. } => tint[3] *= alpha,
         }
         self
     }
@@ -138,7 +138,7 @@ impl Brush {
         match self {
             Self::Solid(c) => *c,
             Self::Linear(Linear { stops, .. }) | Self::Field(Field { stops, .. }) => stops[0].1,
-            Self::Image { alpha, .. } => [1.0, 1.0, 1.0, *alpha],
+            Self::Image { tint, .. } => *tint,
         }
     }
 
@@ -154,10 +154,10 @@ impl Brush {
                 let image = field.render(bounds);
                 let to_uv = Affine::scale_non_uniform(1.0 / bounds.width(), 1.0 / bounds.height())
                     * Affine::translate(-bounds.origin().to_vec2());
-                push_image(&mut mesh, triangles, Texture { image, repeat: false }, to_uv, 1.0);
+                push_image(&mut mesh, triangles, Texture { image, repeat: false, smooth: true }, to_uv, [1.0; 4]);
             }
             Self::Field(_) => {}
-            Self::Image { texture, to_uv, alpha } => push_image(&mut mesh, triangles, texture, to_uv, alpha),
+            Self::Image { texture, to_uv, tint } => push_image(&mut mesh, triangles, texture, to_uv, tint),
         }
         mesh
     }
@@ -171,14 +171,19 @@ fn push(mesh: &mut Mesh, triangle: &Triangle, color: impl Fn(Point) -> Rgba) {
     }
 }
 
-fn push_image(mesh: &mut Mesh, triangles: &[Triangle], texture: Texture, to_uv: Affine, alpha: f32) {
+fn push_image(mesh: &mut Mesh, triangles: &[Triangle], mut texture: Texture, to_uv: Affine, tint: Rgba) {
+    let mut fits = true;
     for t in triangles {
-        push(mesh, t, |_| [1.0, 1.0, 1.0, alpha]);
+        push(mesh, t, |_| tint);
         mesh.uvs.extend(t.map(|v| {
             let uv = to_uv * v.pos;
+            let is_in = |x: f64| (-0.01..=1.01).contains(&x);
+            fits &= v.coverage <= 0.0 || (is_in(uv.x) && is_in(uv.y));
             [uv.x as f32, uv.y as f32]
         }));
     }
+    // Otherwise its edge would blend with the opposite one.
+    texture.repeat &= !fits;
     mesh.texture = Some(texture);
 }
 
