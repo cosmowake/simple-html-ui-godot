@@ -1,5 +1,7 @@
 //! Brushes: give triangles their colors.
 
+use std::hash::{Hash, Hasher};
+
 use anyrender::{Paint, PaintRef};
 use peniko::{
     Extend, Gradient, GradientKind,
@@ -25,6 +27,24 @@ pub struct Linear {
     repeat: bool,
     /// Pixel to position along the gradient, as `x * a + y * b + c`.
     along: [f64; 3],
+}
+
+impl Hash for Brush {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        std::mem::discriminant(self).hash(h);
+        match self {
+            Self::Solid(c) => c.map(f32::to_bits).hash(h),
+            Self::Linear(l) => {
+                l.repeat.hash(h);
+                l.along.map(f64::to_bits).hash(h);
+                l.stops.iter().for_each(|(at, c)| (at.to_bits(), c.map(f32::to_bits)).hash(h));
+            }
+            Self::Image { texture, to_uv, alpha } => {
+                (texture.image.data.id(), texture.repeat, alpha.to_bits()).hash(h);
+                to_uv.as_coeffs().map(f64::to_bits).hash(h);
+            }
+        }
+    }
 }
 
 impl Brush {

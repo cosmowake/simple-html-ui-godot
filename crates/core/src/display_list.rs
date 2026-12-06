@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use anyrender::Glyph;
 use peniko::{
     FontData, ImageData,
@@ -19,8 +21,53 @@ pub struct Batch {
 
 #[derive(Debug)]
 pub enum Op {
-    Mesh(Mesh),
+    Mesh(MeshOp),
     Glyphs(GlyphRun),
+}
+
+impl Op {
+    /// Equal keys mean that the operations look the same.
+    pub fn key(&self) -> u64 {
+        match self {
+            Op::Mesh(m) => m.key,
+            Op::Glyphs(g) => g.key,
+        }
+    }
+
+    pub(crate) fn bounds(&self) -> Rect {
+        match self {
+            Op::Mesh(m) => m.bounds,
+            Op::Glyphs(g) => g.bounds,
+        }
+    }
+}
+
+/// Shapes drawn together.
+#[derive(Debug)]
+pub struct MeshOp {
+    pub texture: Option<Texture>,
+    pub parts: Vec<Rc<Mesh>>,
+    pub bounds: Rect,
+    pub key: u64,
+}
+
+impl MeshOp {
+    pub fn merge(&self) -> Mesh {
+        let count = |f: fn(&Mesh) -> usize| self.parts.iter().map(|p| f(p)).sum();
+        let mut mesh = Mesh {
+            texture: self.texture.clone(),
+            positions: Vec::with_capacity(count(|p| p.positions.len())),
+            colors: Vec::with_capacity(count(|p| p.colors.len())),
+            uvs: Vec::with_capacity(count(|p| p.uvs.len())),
+            bounds: self.bounds,
+        };
+        for p in &self.parts {
+            mesh.positions.extend_from_slice(&p.positions);
+            mesh.colors.extend_from_slice(&p.colors);
+            mesh.uvs.extend_from_slice(&p.uvs);
+        }
+        mesh
+    }
 }
 
 /// A triangle list: every three vertices are one triangle.
@@ -51,4 +98,5 @@ pub struct GlyphRun {
     pub color: [f32; 4],
     pub glyphs: Vec<Glyph>,
     pub bounds: Rect,
+    pub key: u64,
 }

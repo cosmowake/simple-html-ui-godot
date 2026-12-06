@@ -1,4 +1,9 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    rc::Rc,
+    sync::Arc,
+};
 
 use anyrender::{
     AntiAliasing, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect, NormalizedCoord,
@@ -12,7 +17,7 @@ use peniko::{
 use skrifa::{FontRef, GlyphId, MetadataProvider, instance::{LocationRef, Size}};
 
 use crate::{
-    display_list::{Batch, DisplayList, GlyphRun, Mesh, Op},
+    display_list::{Batch, DisplayList, GlyphRun, Mesh, MeshOp, Op, Texture},
     geometry::{Convex, Triangle, blurred_box, bounds, contains, contours, overlaps, tessellate},
     paint::Brush,
 };
@@ -25,13 +30,23 @@ const MERGE_DISTANCE: usize = 512;
 ///
 /// Boxes, borders, shadows and images become triangles that are already clipped and have layer
 /// opacity in their colors, so they merge into a few big meshes. Only text needs Godot to clip.
+///
+/// Keep one builder for the life of a page: it remembers the shapes of the last frame.
 #[derive(Default)]
 pub struct SceneBuilder {
     list: DisplayList,
     layers: Vec<Layer>,
+    cache: HashMap<u64, Remembered>,
+}
+
+struct Remembered {
+    mesh: Rc<Mesh>,
+    used: bool,
 }
 
 struct Layer {
+    /// Stands for this clip and the ones around it.
+    key: u64,
     /// `None` if nothing inside is visible.
     clip: Option<Convex>,
     /// Includes the opacity of the layers around it.
@@ -43,8 +58,40 @@ impl SceneBuilder {
         Self::default()
     }
 
-    pub fn finish(self) -> DisplayList {
-        self.list
+    /// The finished frame.
+    pub fn take(&mut self) -> DisplayList {
+        self.layers.clear();
+        self.cache.retain(|_, m| std::mem::take(&mut m.used));
+        std::mem::take(&mut self.list)
+    }
+
+    pub fn cached_shapes(&self) -> usize {
+        self.cache.len()
+    }
+
+    /// Starts a key. Whatever else decides how the shape looks must be hashed too.
+    fn start_key(&self, kind: u8, path: &[PathEl], transform: Affine) -> DefaultHasher {
+        let mut h = DefaultHasher::new();
+        kind.hash(&mut h);
+        self.layers.last().map(|l| l.key).hash(&mut h);
+        hash_path(&mut h, path);
+        hash_floats(&mut h, &transform.as_coeffs());
+        h
+    }
+
+    fn add_shape(&mut self, key: u64, shape: impl FnOnce(&Self) -> Mesh) {
+        let mesh = match self.cache.get_mut(&key) {
+            Some(m) => {
+                m.used = true;
+                m.mesh.clone()
+            }
+            None => {
+                let mesh = Rc::new(shape(self));
+                self.cache.insert(key, Remembered { mesh: mesh.clone(), used: true });
+                mesh
+            }
+        };
+        self.add_mesh(key, mesh);
     }
 
     fn alpha(&self) -> f32 {
@@ -56,14 +103,16 @@ impl SceneBuilder {
     }
 
     fn push(&mut self, transform: Affine, clip: &impl Shape, alpha: f32, visible: bool) {
-        let outlines = contours(clip.path_elements(TOLERANCE), transform);
+        let path: Vec<PathEl> = clip.path_elements(TOLERANCE).collect();
+        let key = self.start_key(0, &path, transform).finish();
+        let outlines = contours(path, transform);
         // Godot cannot clip by a free-form shape: use its bounding box.
         let clip = match <[Vec<Point>; 1]>::try_from(outlines) {
             Ok([outline]) => Convex::new(outline.clone()).or_else(|| Convex::from_rect(bounds(outline))),
             Err(outlines) if outlines.is_empty() => None,
             Err(outlines) => Convex::from_rect(bounds(outlines.into_iter().flatten())),
         };
-        self.layers.push(Layer { clip: clip.filter(|_| visible), alpha: self.alpha() * alpha });
+        self.layers.push(Layer { key, clip: clip.filter(|_| visible), alpha: self.alpha() * alpha });
     }
 
     fn clips(&self) -> impl Iterator<Item = &Convex> {
@@ -71,29 +120,29 @@ impl SceneBuilder {
     }
 
     /// Clipping the shape before its edge is softened keeps the cut antialiased too.
-    fn fill_convex(&mut self, mut shape: Convex, brush: Brush) {
+    fn fill_convex(&self, mut shape: Convex) -> Vec<Triangle> {
         for clip in self.clips() {
             if !clip.contains_rect(shape.bounds) {
                 match clip.intersect(&shape) {
                     Some(rest) => shape = rest,
-                    None => return,
+                    None => return vec![],
                 }
             }
         }
-        self.add_mesh(brush.shade(&shape.filled()));
+        shape.filled()
     }
 
-    fn fill_triangles(&mut self, mut triangles: Vec<Triangle>, brush: Brush) {
+    fn clip_triangles(&self, mut triangles: Vec<Triangle>) -> Vec<Triangle> {
         for clip in self.clips() {
             if !clip.contains_rect(bounds(triangles.iter().flatten().map(|v| v.pos))) {
                 triangles = clip.clip(triangles);
             }
         }
-        self.add_mesh(brush.shade(&triangles));
+        triangles
     }
 
     /// Joins an earlier mesh if nothing painted since then overlaps the new one.
-    fn add_mesh(&mut self, mesh: Mesh) {
+    fn add_mesh(&mut self, key: u64, mesh: Rc<Mesh>) {
         if mesh.positions.is_empty() {
             return;
         }
@@ -103,9 +152,11 @@ impl SceneBuilder {
             for op in batch.ops.iter_mut().rev() {
                 if let Op::Mesh(m) = op
                     && fits
-                    && m.same_texture(&mesh)
+                    && same_texture(&m.texture, &mesh.texture)
                 {
-                    m.append(mesh);
+                    m.bounds = m.bounds.union(mesh.bounds);
+                    m.parts.push(mesh);
+                    m.key = hash_all(&(m.key, key));
                     return;
                 }
                 seen += 1;
@@ -114,9 +165,12 @@ impl SceneBuilder {
                 }
             }
         }
+        let bounds = mesh.bounds;
+        let texture = mesh.texture.clone();
+        let op = Op::Mesh(MeshOp { texture, parts: vec![mesh], bounds, key });
         match self.list.batches.last_mut() {
-            Some(b) if b.clip.is_none_or(|c| contains(c, mesh.bounds)) => b.ops.push(Op::Mesh(mesh)),
-            _ => self.list.batches.push(Batch { clip: None, ops: vec![Op::Mesh(mesh)] }),
+            Some(b) if b.clip.is_none_or(|c| contains(c, bounds)) => b.ops.push(op),
+            _ => self.list.batches.push(Batch { clip: None, ops: vec![op] }),
         }
     }
 
@@ -144,29 +198,35 @@ fn text_bounds(font: &FontData, size: f32, glyphs: &[Glyph]) -> Rect {
     Rect::new(r.x0, r.y0 - size * 0.95, r.x1, r.y1 + size * 0.3)
 }
 
-impl Op {
-    fn bounds(&self) -> Rect {
-        match self {
-            Op::Mesh(m) => m.bounds,
-            Op::Glyphs(g) => g.bounds,
+fn hash_all(x: &impl Hash) -> u64 {
+    let mut h = DefaultHasher::new();
+    x.hash(&mut h);
+    h.finish()
+}
+
+pub(crate) fn hash_floats(h: &mut impl Hasher, floats: &[f64]) {
+    floats.iter().for_each(|f| f.to_bits().hash(h));
+}
+
+fn hash_path(h: &mut impl Hasher, path: &[PathEl]) {
+    path.len().hash(h);
+    for el in path {
+        std::mem::discriminant(el).hash(h);
+        let mut point = |p: Point| hash_floats(h, &[p.x, p.y]);
+        match *el {
+            PathEl::MoveTo(a) | PathEl::LineTo(a) => point(a),
+            PathEl::QuadTo(a, b) => [a, b].into_iter().for_each(point),
+            PathEl::CurveTo(a, b, c) => [a, b, c].into_iter().for_each(point),
+            PathEl::ClosePath => {}
         }
     }
 }
 
-impl Mesh {
-    fn same_texture(&self, other: &Mesh) -> bool {
-        match (&self.texture, &other.texture) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.repeat == b.repeat && a.image.data.id() == b.image.data.id(),
-            _ => false,
-        }
-    }
-
-    fn append(&mut self, other: Mesh) {
-        self.positions.extend(other.positions);
-        self.colors.extend(other.colors);
-        self.uvs.extend(other.uvs);
-        self.bounds = self.bounds.union(other.bounds);
+fn same_texture(a: &Option<Texture>, b: &Option<Texture>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.repeat == b.repeat && a.image.data.id() == b.image.data.id(),
+        _ => false,
     }
 }
 
@@ -174,7 +234,7 @@ impl RenderContext for SceneBuilder {}
 
 impl PaintScene for SceneBuilder {
     fn reset(&mut self) {
-        *self = Self::default();
+        self.take();
     }
 
     fn push_layer(
@@ -219,16 +279,23 @@ impl PaintScene for SceneBuilder {
         let Some(brush) = Brush::new(brush.into(), transform * brush_transform.unwrap_or_default()) else { return };
         let brush = brush.with_alpha(self.alpha());
         let path: Vec<PathEl> = shape.path_elements(TOLERANCE).collect();
-        let outlines = contours(path.iter().copied(), transform);
-        let closed = path.last() == Some(&PathEl::ClosePath) && style.dash_pattern.is_empty();
-        let triangles = match Some(&outlines).filter(|o| closed && o.len() == 1).and_then(|o| Convex::new(o[0].clone())) {
-            Some(convex) => convex.outlined(style.width * transform.determinant().abs().sqrt()),
-            None => {
-                let outline = kurbo::stroke(path, style, &StrokeOpts::default(), TOLERANCE);
-                tessellate(&contours(outline, transform), Fill::NonZero)
-            }
-        };
-        self.fill_triangles(triangles, brush);
+        let mut key = self.start_key(1, &path, transform);
+        brush.hash(&mut key);
+        hash_floats(&mut key, &[style.width, style.miter_limit, style.dash_offset]);
+        hash_floats(&mut key, &style.dash_pattern);
+        (style.join as u8, style.start_cap as u8, style.end_cap as u8).hash(&mut key);
+        self.add_shape(key.finish(), |this| {
+            let outlines = contours(path.iter().copied(), transform);
+            let closed = path.last() == Some(&PathEl::ClosePath) && style.dash_pattern.is_empty();
+            let triangles = match Some(&outlines).filter(|o| closed && o.len() == 1).and_then(|o| Convex::new(o[0].clone())) {
+                Some(convex) => convex.outlined(style.width * transform.determinant().abs().sqrt()),
+                None => {
+                    let outline = kurbo::stroke(path, style, &StrokeOpts::default(), TOLERANCE);
+                    tessellate(&contours(outline, transform), Fill::NonZero)
+                }
+            };
+            brush.shade(&this.clip_triangles(triangles))
+        });
     }
 
     fn fill<'a>(
@@ -245,11 +312,18 @@ impl PaintScene for SceneBuilder {
         }
         let Some(brush) = Brush::new(brush.into(), transform * brush_transform.unwrap_or_default()) else { return };
         let brush = brush.with_alpha(self.alpha());
-        let outlines = contours(shape.path_elements(TOLERANCE), transform);
-        match Some(&outlines).filter(|o| o.len() == 1).and_then(|o| Convex::new(o[0].clone())) {
-            Some(convex) => self.fill_convex(convex, brush),
-            None => self.fill_triangles(tessellate(&outlines, style), brush),
-        }
+        let path: Vec<PathEl> = shape.path_elements(TOLERANCE).collect();
+        let mut key = self.start_key(2, &path, transform);
+        brush.hash(&mut key);
+        (style as u8).hash(&mut key);
+        self.add_shape(key.finish(), |this| {
+            let outlines = contours(path, transform);
+            let triangles = match Some(&outlines).filter(|o| o.len() == 1).and_then(|o| Convex::new(o[0].clone())) {
+                Some(convex) => this.fill_convex(convex),
+                None => this.clip_triangles(tessellate(&outlines, style)),
+            };
+            brush.shade(&triangles)
+        });
     }
 
     fn draw_glyphs<'a, 's: 'a>(
@@ -288,7 +362,13 @@ impl PaintScene for SceneBuilder {
         }
         let color = brush.with_alpha(brush_alpha * self.alpha()).flat_color();
         let embolden = embolden.x as f32;
-        let run = GlyphRun { font: font.clone(), size: font_size, embolden, glyph_transform, transform, color, glyphs, bounds };
+        let mut key = DefaultHasher::new();
+        (font.data.id(), font.index, font_size.to_bits(), embolden.to_bits(), color.map(f32::to_bits)).hash(&mut key);
+        hash_floats(&mut key, &transform.as_coeffs());
+        glyph_transform.map(|t| t.as_coeffs().map(f64::to_bits)).hash(&mut key);
+        glyphs.iter().for_each(|g| (g.id, g.x.to_bits(), g.y.to_bits()).hash(&mut key));
+        let key = key.finish();
+        let run = GlyphRun { font: font.clone(), size: font_size, embolden, glyph_transform, transform, color, glyphs, bounds, key };
         self.add_glyphs(run, clip);
     }
 
@@ -305,18 +385,25 @@ impl PaintScene for SceneBuilder {
         if self.hidden() {
             return;
         }
-        let inset = kind == BoxShadowKind::Inset;
-        let mut shadow = box_shape.spread(if inset { -spread } else { spread });
-        shadow.rect = shadow.rect + offset;
-        let mut triangles = blurred_box(&shadow, std_dev, inset, transform);
-        let outlines = contours(box_shape.path_elements(TOLERANCE), transform);
-        if let Some(shape) = outlines.into_iter().next().and_then(Convex::new) {
-            triangles = match kind {
-                BoxShadowKind::Outset => shape.cut_out(triangles),
-                BoxShadowKind::OutsetUnclipped => triangles,
-                BoxShadowKind::Inset => shape.clip(triangles),
-            };
-        }
-        self.fill_triangles(triangles, Brush::Solid(color.components).with_alpha(self.alpha()));
+        let brush = Brush::Solid(color.components).with_alpha(self.alpha());
+        let path: Vec<PathEl> = box_shape.path_elements(TOLERANCE).collect();
+        let mut key = self.start_key(3, &path, transform);
+        brush.hash(&mut key);
+        hash_floats(&mut key, &[offset.x, offset.y, spread, std_dev]);
+        (kind as u8).hash(&mut key);
+        self.add_shape(key.finish(), |this| {
+            let inset = kind == BoxShadowKind::Inset;
+            let mut shadow = box_shape.spread(if inset { -spread } else { spread });
+            shadow.rect = shadow.rect + offset;
+            let mut triangles = blurred_box(&shadow, std_dev, inset, transform);
+            if let Some(shape) = contours(path, transform).into_iter().next().and_then(Convex::new) {
+                triangles = match kind {
+                    BoxShadowKind::Outset => shape.cut_out(triangles),
+                    BoxShadowKind::OutsetUnclipped => triangles,
+                    BoxShadowKind::Inset => shape.clip(triangles),
+                };
+            }
+            brush.shade(&this.clip_triangles(triangles))
+        });
     }
 }

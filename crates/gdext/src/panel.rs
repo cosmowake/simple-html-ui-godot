@@ -45,6 +45,7 @@ impl ShellProvider for Shell {
 
 struct Page {
     doc: HtmlDocument,
+    scene: SceneBuilder,
     viewport: (u32, u32, f32),
 }
 
@@ -105,7 +106,7 @@ impl HtmlPanel {
             font_ctx: Some(files::font_context()),
             ..Default::default()
         };
-        self.page = Some(Page { doc: HtmlDocument::from_html(html, config), viewport });
+        self.page = Some(Page { doc: HtmlDocument::from_html(html, config), scene: SceneBuilder::new(), viewport });
         self.wake();
     }
 
@@ -123,10 +124,9 @@ impl HtmlPanel {
         let start = Instant::now();
         page.doc.resolve(Time::singleton().get_ticks_usec() as f64 / 1e6);
         let resolved = Instant::now();
-        let mut scene = SceneBuilder::new();
-        blitz_paint::paint_scene(&mut scene, &mut page.doc, scale.into(), w, h, 0, 0);
+        blitz_paint::paint_scene(&mut page.scene, &mut page.doc, scale.into(), w, h, 0, 0);
         let painted = Instant::now();
-        emitter.draw(&scene.finish(), scale);
+        emitter.draw(&page.scene.take(), scale);
         let ms = |d: Duration| d.as_secs_f32() * 1e3;
         self.timings = Vector3::new(ms(resolved - start), ms(painted - resolved), ms(painted.elapsed()));
     }

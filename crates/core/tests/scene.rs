@@ -1,6 +1,6 @@
 //! Checks what ends up on screen: each test paints something, then samples pixels of the result.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use anyrender::{AntiAliasing, BoxShadowKind, Glyph, MaskMode, NonUniformRoundedRect, PaintRef, PaintScene};
 use hudml_core::{SceneBuilder, display_list::{DisplayList, Mesh, Op}};
@@ -15,8 +15,8 @@ const NOTHING: [f32; 4] = [0.0; 4];
 
 // ---- helpers: a tiny software rasterizer for meshes ----
 
-fn meshes(list: &DisplayList) -> impl Iterator<Item = &Mesh> {
-    list.batches.iter().flat_map(|b| &b.ops).filter_map(|op| match op { Op::Mesh(m) => Some(m), _ => None })
+fn meshes(list: &DisplayList) -> impl Iterator<Item = Mesh> {
+    list.batches.iter().flat_map(|b| &b.ops).filter_map(|op| match op { Op::Mesh(m) => Some(m.merge()), _ => None })
 }
 
 /// Colors (or UVs, via `attr`) of every triangle covering the center of pixel (x, y), back to front.
@@ -39,7 +39,7 @@ fn hits<const N: usize>(mesh: &Mesh, attr: &[[f32; N]], x: u32, y: u32) -> Vec<[
 fn pixel(list: &DisplayList, x: u32, y: u32) -> [f32; 4] {
     let mut dst = [0.0f32; 4]; // premultiplied
     for m in meshes(list) {
-        for c in hits(m, &m.colors, x, y) {
+        for c in hits(&m, &m.colors, x, y) {
             for i in 0..3 { dst[i] = c[i] * c[3] + dst[i] * (1.0 - c[3]) }
             dst[3] = c[3] + dst[3] * (1.0 - c[3]);
         }
@@ -62,7 +62,7 @@ fn rgba(c: Color, alpha: f32) -> [f32; 4] {
 fn paint(f: impl FnOnce(&mut SceneBuilder)) -> DisplayList {
     let mut s = SceneBuilder::new();
     f(&mut s);
-    s.finish()
+    s.take()
 }
 
 fn fill<'a>(s: &mut SceneBuilder, shape: &impl Shape, brush: impl Into<PaintRef<'a>>) {
@@ -70,8 +70,8 @@ fn fill<'a>(s: &mut SceneBuilder, shape: &impl Shape, brush: impl Into<PaintRef<
 }
 
 fn text(s: &mut SceneBuilder, x: f32, y: f32) {
-    let font = FontData::new(Blob::new(Arc::new(vec![0u8])), 0);
-    s.draw_glyphs(&font, 10.0, false, &[], Vec2::ZERO, Fill::NonZero, RED, 1.0, Affine::IDENTITY, None, [Glyph { id: 1, x, y }].into_iter(), AntiAliasing::Enabled);
+    static FONT: LazyLock<FontData> = LazyLock::new(|| FontData::new(Blob::new(Arc::new(vec![0u8])), 0));
+    s.draw_glyphs(&FONT, 10.0, false, &[], Vec2::ZERO, Fill::NonZero, RED, 1.0, Affine::IDENTITY, None, [Glyph { id: 1, x, y }].into_iter(), AntiAliasing::Enabled);
 }
 
 fn clip(s: &mut SceneBuilder, shape: &impl Shape) {
@@ -297,7 +297,7 @@ fn image_is_stretched_by_the_transform() {
     let l = paint(|s| s.fill(Fill::NonZero, Affine::translate((10., 0.)) * Affine::scale(20.), brush.as_ref(), None, &Rect::new(0., 0., 2., 2.), AntiAliasing::Enabled));
     let m = meshes(&l).next().expect("a mesh");
     assert!(m.texture.is_some());
-    let [u, v] = hits(m, &m.uvs, 10, 39)[0];
+    let [u, v] = hits(&m, &m.uvs, 10, 39)[0];
     assert!(u < 0.03 && v > 0.97, "uv at the bottom left is {u}, {v}");
 }
 
@@ -373,4 +373,121 @@ fn small_rounded_box_is_cheap() {
     let l = paint(|s| fill(s, &RoundedRect::new(0., 0., 80., 80., 12.), RED));
     let n = meshes(&l).next().unwrap().positions.len() / 3;
     assert!(n <= 75, "{n} triangles");
+}
+
+// ---- drawing the next frame ----
+
+fn keys(l: &DisplayList) -> Vec<u64> {
+    l.batches.iter().flat_map(|b| &b.ops).map(Op::key).collect()
+}
+
+fn hud(s: &mut SceneBuilder, bar: f64, label: f32) {
+    fill(s, &RoundedRect::new(0., 0., 300., 100., 10.), BLUE);
+    fill(s, &Rect::new(10., 10., bar, 30.), RED);
+    text(s, label, 80.);
+}
+
+#[test]
+fn unchanged_page_keeps_its_keys() {
+    let mut s = SceneBuilder::new();
+    hud(&mut s, 100., 20.);
+    let first = s.take();
+    hud(&mut s, 100., 20.);
+    assert_eq!(keys(&first), keys(&s.take()));
+}
+
+#[test]
+fn changed_text_keeps_the_key_of_the_boxes() {
+    let mut s = SceneBuilder::new();
+    hud(&mut s, 100., 20.);
+    let a = keys(&s.take());
+    hud(&mut s, 100., 25.);
+    let b = keys(&s.take());
+    assert_eq!(a[0], b[0]);
+    assert_ne!(a[1], b[1]);
+}
+
+#[test]
+fn changed_box_changes_the_key_of_the_mesh_it_is_in() {
+    let mut s = SceneBuilder::new();
+    hud(&mut s, 100., 20.);
+    let a = keys(&s.take());
+    hud(&mut s, 150., 20.);
+    let b = keys(&s.take());
+    assert_ne!(a[0], b[0]);
+    assert_eq!(a[1], b[1]);
+}
+
+#[test]
+fn unchanged_shape_is_not_computed_again() {
+    let mut s = SceneBuilder::new();
+    hud(&mut s, 100., 20.);
+    let a = s.take();
+    hud(&mut s, 150., 20.);
+    let b = s.take();
+    let parts = |l: &DisplayList| match &l.batches[0].ops[0] { Op::Mesh(m) => m.parts.clone(), _ => panic!() };
+    assert!(std::rc::Rc::ptr_eq(&parts(&a)[0], &parts(&b)[0]), "the panel did not change");
+    assert!(!std::rc::Rc::ptr_eq(&parts(&a)[1], &parts(&b)[1]), "the bar did");
+}
+
+#[test]
+fn shapes_that_are_gone_are_forgotten() {
+    let mut s = SceneBuilder::new();
+    for i in 0..100 {
+        hud(&mut s, 50. + f64::from(i), 20.);
+        s.take();
+    }
+    assert!(s.cached_shapes() <= 2, "{}", s.cached_shapes());
+}
+
+/// Each variation differs from the first in one thing only. A builder that remembers earlier
+/// frames must paint exactly what a new one does.
+#[test]
+fn remembered_shapes_never_replace_different_ones() {
+    type Frame = Box<dyn Fn(&mut SceneBuilder)>;
+    let frame = |at: f64, radius: f64, color: Color, alpha: f32, clip_to: f64, outline: f64| -> Frame {
+        Box::new(move |s| {
+            s.push_layer(Fill::NonZero, BlendMode::default(), alpha, Affine::IDENTITY, &Rect::new(0., 0., clip_to, 100.), None, None);
+            s.fill(Fill::NonZero, Affine::translate((at, 0.)), color, None, &RoundedRect::new(0., 0., 60., 60., radius), AntiAliasing::Enabled);
+            s.stroke(&Stroke::new(outline), Affine::translate((at, 0.)), BLUE, None, &RoundedRect::new(5., 5., 55., 55., radius), AntiAliasing::Enabled);
+            s.draw_box_shadow(Affine::translate((at, 0.)), &Rect::new(0., 0., 60., 60.).into(), Vec2::new(outline, 0.), 0.0, 4.0, color, BoxShadowKind::Outset);
+            s.pop_layer();
+        })
+    };
+    let gradient = |end: f64, last: Color, rule: Fill| -> Frame {
+        Box::new(move |s| {
+            let g = Gradient::new_linear((0., 0.), (end, 0.)).with_stops([(0.0, RED), (1.0, last)]);
+            let mut path = Rect::new(0., 0., 60., 60.).to_path(0.1);
+            path.extend(Rect::new(20., 20., 40., 40.).to_path(0.1));
+            s.fill(rule, Affine::IDENTITY, &g, None, &path, AntiAliasing::Enabled);
+        })
+    };
+    let frames = [
+        frame(0., 8., RED, 1.0, 100., 2.),
+        frame(5., 8., RED, 1.0, 100., 2.),
+        frame(0., 20., RED, 1.0, 100., 2.),
+        frame(0., 8., Color::from_rgb8(0, 200, 0), 1.0, 100., 2.),
+        frame(0., 8., RED, 0.5, 100., 2.),
+        frame(0., 8., RED, 1.0, 30., 2.),
+        frame(0., 8., RED, 1.0, 100., 6.),
+        gradient(60., BLUE, Fill::NonZero),
+        gradient(30., BLUE, Fill::NonZero),
+        gradient(60., RED, Fill::NonZero),
+        gradient(60., BLUE, Fill::EvenOdd),
+    ];
+    let mut warm = SceneBuilder::new();
+    // Two frames at a time, so that everything from the previous one is still remembered.
+    for (i, a) in frames.iter().enumerate() {
+        for (k, b) in frames.iter().enumerate() {
+            a(&mut warm);
+            warm.take();
+            b(&mut warm);
+            let (got, want) = (warm.take(), paint(|s| b(s)));
+            for y in (0..70).step_by(3) {
+                for x in (0..80).step_by(3) {
+                    assert_eq!(pixel(&got, x, y), pixel(&want, x, y), "frame {k} after {i}, pixel ({x}, {y})");
+                }
+            }
+        }
+    }
 }

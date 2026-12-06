@@ -1,6 +1,9 @@
 //! Sends a display list to Godot's renderer.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use godot::{
     classes::{
@@ -11,8 +14,8 @@ use godot::{
     },
     prelude::*,
 };
-use hudml_core::display_list::{DisplayList, GlyphRun, Mesh, Op, Texture};
-use peniko::{FontData, ImageAlphaType, ImageFormat, kurbo::{Affine, Point}};
+use hudml_core::display_list::{DisplayList, GlyphRun, MeshOp, Op, Texture};
+use peniko::{FontData, ImageAlphaType, ImageFormat, kurbo::{Affine, Point, Rect}};
 
 /// Font sizes are rounded to a quarter of a pixel, or animating one would fill the cache.
 const SIZES_PER_PIXEL: f64 = 4.0;
@@ -26,9 +29,15 @@ struct FontKey {
     bold: bool,
 }
 
+struct Item {
+    rid: Rid,
+    /// What is drawn in it, see [`Op::key`].
+    key: Option<u64>,
+}
+
 pub struct Emitter {
     root: Rid,
-    items: Vec<Rid>,
+    items: Vec<Item>,
     fonts: HashMap<FontKey, Rid>,
     textures: HashMap<u64, Gd<ImageTexture>>,
     text: Gd<TextServer>,
@@ -49,42 +58,64 @@ impl Emitter {
     pub fn draw(&mut self, list: &DisplayList, scale: f32) {
         let mut rs = RenderingServer::singleton();
         rs.canvas_item_set_transform(self.root, Transform2D::IDENTITY.scaled(Vector2::splat(1.0 / scale)));
-        while self.items.len() < list.batches.len() {
-            let item = rs.canvas_item_create();
-            rs.canvas_item_set_parent(item, self.root);
-            rs.canvas_item_set_draw_index(item, self.items.len() as i32);
-            self.items.push(item);
-        }
-        for &item in &self.items {
-            rs.canvas_item_clear(item);
-        }
-        let mut used = HashSet::new();
-        for (i, batch) in list.batches.iter().enumerate() {
-            let item = self.items[i];
-            rs.canvas_item_set_clip(item, batch.clip.is_some());
-            match batch.clip {
-                Some(c) => {
-                    let rect = Rect2::new(vec2(c.origin()), Vector2::new(c.width() as f32, c.height() as f32));
-                    rs.canvas_item_set_custom_rect_ex(item, true).rect(rect).done();
-                }
-                None => rs.canvas_item_set_custom_rect(item, false),
-            }
-            let repeat = batch.ops.iter().any(|op| matches!(op, Op::Mesh(Mesh { texture: Some(t), .. }) if t.repeat));
-            rs.canvas_item_set_default_texture_repeat(
-                item,
-                if repeat { CanvasItemTextureRepeat::ENABLED } else { CanvasItemTextureRepeat::DISABLED },
-            );
-            for op in &batch.ops {
-                match op {
-                    Op::Mesh(mesh) => self.draw_mesh(&mut rs, item, mesh, &mut used),
-                    Op::Glyphs(run) => self.draw_glyphs(&mut rs, item, run),
-                }
+        let mut count = 0;
+        for batch in &list.batches {
+            for ops in batch.ops.chunk_by(|a, b| matches!((a, b), (Op::Glyphs(_), Op::Glyphs(_)))) {
+                self.draw_item(&mut rs, count, batch.clip, ops);
+                count += 1;
             }
         }
+        for item in &mut self.items[count..] {
+            if item.key.take().is_some() {
+                rs.canvas_item_clear(item.rid);
+            }
+        }
+        let textures = list.batches.iter().flat_map(|b| &b.ops).filter_map(|op| match op {
+            Op::Mesh(m) => m.texture.as_ref(),
+            Op::Glyphs(_) => None,
+        });
+        let used: HashSet<u64> = textures.map(|t| t.image.data.id()).collect();
         self.textures.retain(|id, _| used.contains(id));
     }
 
-    fn draw_mesh(&mut self, rs: &mut Gd<RenderingServer>, item: Rid, mesh: &Mesh, used: &mut HashSet<u64>) {
+    /// Draws the operations into one canvas item, unless they are already there.
+    fn draw_item(&mut self, rs: &mut Gd<RenderingServer>, index: usize, clip: Option<Rect>, ops: &[Op]) {
+        if index == self.items.len() {
+            let rid = rs.canvas_item_create();
+            rs.canvas_item_set_parent(rid, self.root);
+            rs.canvas_item_set_draw_index(rid, index as i32);
+            self.items.push(Item { rid, key: None });
+        }
+        // Meshes are clipped already.
+        let clip = clip.filter(|_| matches!(ops[0], Op::Glyphs(_)));
+        let mut key = DefaultHasher::new();
+        clip.map(|c| [c.x0, c.y0, c.x1, c.y1].map(f64::to_bits)).hash(&mut key);
+        ops.iter().for_each(|op| op.key().hash(&mut key));
+        let key = Some(key.finish());
+        let rid = self.items[index].rid;
+        if self.items[index].key == key {
+            return;
+        }
+        self.items[index].key = key;
+        rs.canvas_item_clear(rid);
+        rs.canvas_item_set_clip(rid, clip.is_some());
+        match clip {
+            Some(c) => {
+                let rect = Rect2::new(vec2(c.origin()), Vector2::new(c.width() as f32, c.height() as f32));
+                rs.canvas_item_set_custom_rect_ex(rid, true).rect(rect).done();
+            }
+            None => rs.canvas_item_set_custom_rect(rid, false),
+        }
+        for op in ops {
+            match op {
+                Op::Mesh(mesh) => self.draw_mesh(rs, rid, mesh),
+                Op::Glyphs(run) => self.draw_glyphs(rs, rid, run),
+            }
+        }
+    }
+
+    fn draw_mesh(&mut self, rs: &mut Gd<RenderingServer>, item: Rid, op: &MeshOp) {
+        let mesh = op.merge();
         let points: PackedVector2Array = mesh.positions.iter().map(|p| Vector2::new(p[0], p[1])).collect();
         let colors: PackedColorArray = mesh.colors.iter().copied().map(color).collect();
         let indices: PackedInt32Array = (0..mesh.positions.len() as i32).collect();
@@ -92,8 +123,9 @@ impl Emitter {
             rs.canvas_item_add_triangle_array(item, &indices, &points, &colors);
             return;
         };
-        used.insert(texture.image.data.id());
         let Some(rid) = self.texture(texture) else { return };
+        let repeat = if texture.repeat { CanvasItemTextureRepeat::ENABLED } else { CanvasItemTextureRepeat::DISABLED };
+        rs.canvas_item_set_default_texture_repeat(item, repeat);
         let uvs: PackedVector2Array = mesh.uvs.iter().map(|p| Vector2::new(p[0], p[1])).collect();
         rs.canvas_item_add_triangle_array_ex(item, &indices, &points, &colors).uvs(&uvs).texture(rid).done();
     }
@@ -185,7 +217,7 @@ impl Emitter {
 impl Drop for Emitter {
     fn drop(&mut self) {
         let mut rs = RenderingServer::singleton();
-        for rid in self.items.drain(..).chain([self.root]) {
+        for rid in self.items.drain(..).map(|i| i.rid).chain([self.root]) {
             rs.free_rid(rid);
         }
         for (_, font) in self.fonts.drain() {
