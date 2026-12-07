@@ -67,6 +67,7 @@ jobs:
           - { runner: windows-latest, file: win64.exe.zip, godot: "Godot_v*_console.exe" }
           - { runner: ubuntu-22.04, file: linux.x86_64.zip, godot: "Godot_v*.x86_64" }
           - { runner: macos-latest, file: macos.universal.zip, godot: Godot.app/Contents/MacOS/Godot }
+          - { runner: macos-15-intel, file: macos.universal.zip, godot: Godot.app/Contents/MacOS/Godot }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:

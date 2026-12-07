@@ -52,6 +52,8 @@ impl ParseErrorReporter for Reporter {
             // The first are for other browsers, the second are found later.
             UnsupportedPropertyDeclaration(text, ..) if text.starts_with('-') || NO_EFFECT.contains(&property(text)) => return,
             UnsupportedPropertyDeclaration(text, ..) => format!("unknown property or value: {}", short(text)),
+            // Nothing is loaded here, which the parser takes for a mistake.
+            InvalidRule(text, _) if text.trim_start().starts_with("@import") => return,
             InvalidRule(text, _) | UnsupportedRule(text, _) => format!("cannot understand this rule: {}", short(text)),
             other => other.to_string(),
         };

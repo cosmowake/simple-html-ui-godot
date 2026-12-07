@@ -8,7 +8,8 @@ fn lines(css: &str) -> Vec<u32> {
 
 #[test]
 fn good_css_has_no_problems() {
-    let css = "@font-face { font-family: X; src: url(x.ttf); font-weight: 100 900 }
+    let css = "@import \"x.css\"; @import url(y.css) screen;
+        @font-face { font-family: X; src: url(x.ttf); font-weight: 100 900 }
         :root { --main: #123 }
         .a { display: grid; grid-template-columns: 1fr 2fr; color: var(--main); transition: width .3s ease }
         .a:hover > b::before { content: 'x'; transform: rotate(3deg) translate(1px, 2px) }
