@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="inventory.css">
+</head>
+<body>
+<main>
+  <section>
+    <h1>Inventory</h1>
+    <div id="slots"></div>
+  </section>
+  <aside>
+    <h2 id="name" data-bind="name"></h2>
+    <p id="kind" data-bind="kind; attr.class: rarity"></p>
+    <p data-bind="about"></p>
+  </aside>
+</main>
+<img id="ghost">
+</body>
+</html>

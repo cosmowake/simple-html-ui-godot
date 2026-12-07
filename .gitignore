@@ -11,3 +11,4 @@ demo/addons/hudml/bin/*
 /tests/glyphs/*.png
 /tests/pages/ref/*_godot.png
 /tests/pages/ref/*_sheet.png
+/dist/

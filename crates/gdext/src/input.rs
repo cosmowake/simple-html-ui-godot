@@ -50,6 +50,8 @@ fn is_button_a(event: &Gd<InputEvent>) -> bool {
 pub struct InputState {
     /// Had the focus, or was clicked: where arrow keys go on from.
     last: Option<NodeId>,
+    /// What the mouse or finger was last pressed on, and everything around that.
+    pressed: Vec<NodeId>,
     /// The finger that is on the page.
     finger: Option<i32>,
     /// There is a text field with the focus.
@@ -453,7 +455,8 @@ impl HtmlPanel {
         let Some(page) = &mut self.page else { return };
         let id = page.doc.id();
         let mut seen = vec![];
-        f(&mut EventDriver::new(&mut page.doc, Collector { seen: &mut seen, key, cancel }));
+        let pressed = &mut self.input.pressed;
+        f(&mut EventDriver::new(&mut page.doc, Collector { seen: &mut seen, key, cancel, pressed, released: false }));
         self.wake();
         let panel = self.base().instance_id();
         for (name, node, detail) in seen {

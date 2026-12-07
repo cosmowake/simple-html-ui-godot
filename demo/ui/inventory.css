@@ -1,0 +1,23 @@
+* { box-sizing: border-box; margin: 0; }
+body { height: 100vh; display: grid; place-items: center; font: 16px/1.4 sans-serif; color: #e8e2d4; background: rgba(8, 10, 13, .6); }
+main { display: flex; border-radius: 14px; background: #161b21; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); overflow: hidden; }
+section { padding: 24px; }
+h1 { margin-bottom: 16px; font-size: 22px; color: #e0a84a; }
+aside { width: 240px; padding: 24px; background: #1d242c; }
+aside p { margin-top: 10px; color: #aab2bc; }
+#kind { font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+#kind.rare { color: #b98af0; }
+
+#slots { display: grid; grid-template-columns: repeat(6, 84px); grid-auto-rows: 84px; gap: 8px; }
+.slot { position: relative; display: grid; place-items: center; padding: 0; border: 2px solid #2e3843; border-radius: 10px; background: #0f1317; color: inherit; font: bold 14px sans-serif; transition: border-color .1s, background .1s; }
+.slot:hover { background: #222a33; }
+.slot:focus-visible { outline: none; border-color: #e0a84a; }
+.slot.rare { background: radial-gradient(#3b2a57, #0f1317 75%); }
+.slot.held { border-style: dashed; border-color: #e0a84a; }
+.slot.held img { opacity: .3; }
+.slot > * { pointer-events: none; }
+.slot img { width: 48px; height: 48px; }
+.slot span { position: absolute; right: 6px; bottom: 2px; text-shadow: 0 1px 2px #000; }
+
+#ghost { position: absolute; display: none; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; }
+#ghost.visible { display: block; }

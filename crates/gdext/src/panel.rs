@@ -188,6 +188,19 @@ pub struct Collector<'a> {
     pub seen: &'a mut Vec<(&'static str, NodeId, VarDictionary)>,
     pub key: Option<VarDictionary>,
     pub cancel: Option<&'static str>,
+    /// What the mouse or finger was pressed on, and everything around that.
+    pub pressed: &'a mut Vec<NodeId>,
+    pub released: bool,
+}
+
+impl Collector<'_> {
+    /// Blitz clicks what the mouse is let go on. It should be something that it was also pressed on.
+    fn click_target(&self, chain: &[NodeId], doc: &dyn Document) -> Option<NodeId> {
+        let common = *chain.iter().find(|n| self.pressed.contains(n))?;
+        let at = self.pressed.iter().position(|&n| n == common)?;
+        let replaced = at > 0 && doc.inner().get_node(self.pressed[at - 1]).is_none_or(|n| n.parent.is_none());
+        Some(if replaced { chain[0] } else { common })
+    }
 }
 
 fn detail(event: &DomEvent) -> VarDictionary {
@@ -218,6 +231,16 @@ impl EventHandler for Collector<'_> {
         let name = event.name();
         if self.cancel == Some(name) {
             state.prevent_default();
+        }
+        match name {
+            "pointerdown" => *self.pressed = chain.to_vec(),
+            "pointerup" => self.released = true,
+            // Others are from the keyboard, or because a label was clicked.
+            "click" if std::mem::take(&mut self.released) => match self.click_target(chain, doc) {
+                Some(target) => event.target = target,
+                None => return state.prevent_default(),
+            },
+            _ => {}
         }
         let is_click = matches!(name, "click" | "dblclick");
         if !REPORTED_EVENTS.contains(&name) || (is_click && chain.iter().any(|&n| focus::is_disabled(&doc.inner(), n))) {
