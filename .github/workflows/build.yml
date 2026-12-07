@@ -1,0 +1,99 @@
+# Builds the plugin for all systems and tries it there. A tag like v0.1.0 also drafts a release.
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.6-stable # the oldest one that we support
+
+jobs:
+  library:
+    strategy:
+      matrix:
+        include:
+          - { system: windows, runner: windows-latest, targets: x86_64-pc-windows-msvc }
+          - { system: linux, runner: ubuntu-latest, targets: x86_64-unknown-linux-gnu }
+          - { system: macos, runner: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+      - if: matrix.system == 'linux'
+        run: |
+          pip install --user --break-system-packages ziglang cargo-zigbuild
+          cargo test --locked -p hudml-core
+      - run: scripts/build_dist.sh ${{ matrix.system }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.system }}
+          path: dist/bin
+          if-no-files-found: error
+
+  package:
+    needs: library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bin-*
+          path: dist/bin
+          merge-multiple: true
+      - run: cargo install --locked cargo-about@0.9.3
+      - run: scripts/licenses.sh
+      - run: scripts/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hudml
+          path: dist/*.zip
+          if-no-files-found: error
+
+  try:
+    needs: package
+    strategy:
+      matrix:
+        include:
+          - { runner: windows-latest, file: win64.exe.zip, godot: "Godot_v*_console.exe" }
+          - { runner: ubuntu-22.04, file: linux.x86_64.zip, godot: "Godot_v*.x86_64" }
+          - { runner: macos-latest, file: macos.universal.zip, godot: Godot.app/Contents/MacOS/Godot }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: hudml
+          path: dist
+      - run: |
+          curl -fsSLo godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v${GODOT_VERSION}_${{ matrix.file }}"
+          mkdir godot && cd godot && unzip -q ../godot.zip
+      - run: GODOT="$(echo "$PWD"/godot/${{ matrix.godot }})" scripts/smoke_test.sh dist/*.zip
+        timeout-minutes: 5
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: hudml
+      - run: gh release create "$GITHUB_REF_NAME" --draft --title "HUDML ${GITHUB_REF_NAME#v}" hudml-*.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

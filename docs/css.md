@@ -1,40 +1,41 @@
-# Какой CSS работает
+# Which CSS works
 
-Проверено сравнением с Chrome, если не сказано иное.
+Compared with Chrome, unless it says otherwise.
 
-| Что | Состояние |
+| What | |
 |---|---|
-| Раскладка: block, flex, `position`, `z-index` | работает |
-| Grid | должен работать (есть в Blitz), отдельно не проверялся |
-| Рамки всех видов, скругления, `outline` | работает |
-| `outline-offset` | нет |
-| `box-shadow`, внешняя и внутренняя | работает |
-| Градиенты: линейные, радиальные, конические, повторяющиеся | работает |
-| Картинки, повторяющийся фон, `object-fit`, `image-rendering: pixelated` | работает |
-| SVG: контуры, обводки, градиенты | работает |
-| `transform`: сдвиг, поворот, масштаб, наклон | работает |
-| `overflow: hidden` со скруглением | работает, в том числе вложенное |
-| `opacity` у блока | работает; перекрывающиеся дети просвечивают друг сквозь друга |
-| `opacity` у строчного элемента | нет |
-| Жирность, курсив, подчёркивание, `letter-spacing`, `text-transform` | работает |
-| Шрифты с плавной жирностью (variable) | работает |
-| `text-shadow`, в том числе с размытием | работает |
-| `text-overflow: ellipsis` | нет, текст просто обрезается |
-| Фон у строчного элемента | цвет есть, но без `padding` и `border-radius`; поможет `display: inline-block` |
-| `filter`, `backdrop-filter`, маски, `background-clip: text` | нет |
-| `transition` | работает |
-| `:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled` | работает |
-| `cursor` | работает; своей картинкой нельзя |
-| `overflow: scroll` | работает: колесо, тачпад, палец, полоса прокрутки; полоса видна, пока список движется |
-| `scrollbar-color`, `scrollbar-width` | работает |
+| Layout: block, flex, `position`, `z-index` | works |
+| Grid | works in the examples, not compared with Chrome |
+| All kinds of borders, rounded corners, `outline` | works |
+| `outline-offset` | no |
+| `box-shadow`, outside and inside | works |
+| Gradients: linear, radial, conic, repeating | works |
+| Images, repeating backgrounds, `object-fit`, `image-rendering: pixelated` | works |
+| SVG: shapes, strokes, gradients | works |
+| `transform`: move, turn, scale, skew | works |
+| `overflow: hidden` with rounded corners | works, also inside one another |
+| `opacity` of a block | works; children that overlap show through one another |
+| `opacity` of an inline element | no |
+| Bold, italic, underline, `letter-spacing`, `text-transform` | works |
+| Variable fonts | works |
+| `text-shadow`, also blurred | works |
+| `text-overflow: ellipsis` | no, the text is just cut off |
+| Background of an inline element | color only, without `padding` and `border-radius`; use `display: inline-block` |
+| `filter`, `backdrop-filter`, masks, `background-clip: text` | no |
+| `transition` | works |
+| `@keyframes`, `animation` | works, not compared with Chrome |
+| `:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled` | works |
+| `cursor` | works, but not with your own image |
+| `overflow: scroll` | works with wheel, trackpad, finger and scrollbar; the bar can be seen while the list moves |
+| `scrollbar-color`, `scrollbar-width` | works |
 
-| Поля | Состояние |
+| Fields | |
 |---|---|
-| `input type="text"`, `textarea`, `maxlength` | работает |
-| `input type="checkbox"` | работает; цвет галочки задаёт `color`, а не `accent-color` |
-| `placeholder` | нет |
-| `input type="password"` | текст не скрывается |
-| `select`, `input type="range"` | нет |
-| Отмена набора (Ctrl+Z) | нет |
+| `input type="text"`, `textarea`, `maxlength` | works |
+| `input type="checkbox"` | works; its color is `color`, not `accent-color` |
+| `placeholder` | no |
+| `input type="password"` | does not hide the text |
+| `select`, `input type="range"` | no |
+| Undo (Ctrl+Z) | no |
 
-Строки текста могут стоять на пиксель выше, чем в браузере.
+Lines of text can be a pixel higher than in a browser.

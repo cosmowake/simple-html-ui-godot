@@ -11,7 +11,7 @@ func _ready() -> void:
 
 func _fill() -> void:
 	for i in 8:
-		menu.query("#saves").append_html('<button class="save">Сохранение %d</button>' % (i + 1))
+		menu.query("#saves").append_html('<button class="save">Save %d</button>' % (i + 1))
 
 func _on_dom_event(type: StringName, element: HtmlElement, detail: Dictionary) -> void:
 	match type:
@@ -23,9 +23,9 @@ func _on_dom_event(type: StringName, element: HtmlElement, detail: Dictionary) -
 				return
 			match button.id:
 				"start":
-					var hard := "высокая" if menu.query("#hard").checked else "обычная"
-					menu.set_data({"status": "Герой %s, сложность %s" % [menu.query("#name").value, hard]})
+					var hard := "hard" if menu.query("#hard").checked else "normal"
+					menu.set_data({"status": "%s, %s mode" % [menu.query("#name").value, hard]})
 				"quit":
 					get_tree().quit()
 				_:
-					menu.set_data({"status": "Загрузка: " + button.text})
+					menu.set_data({"status": "Loading " + button.text})

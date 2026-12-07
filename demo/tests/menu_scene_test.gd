@@ -17,10 +17,10 @@ func _run() -> bool:
 	_check("tick", panel.query("#hard").checked)
 	for i in 8:
 		await _pad(JOY_BUTTON_DPAD_DOWN)
-	_check("the last save", panel.get_focused_element().text == "Сохранение 8", panel.get_focused_element().text)
+	_check("the last save", panel.get_focused_element().text == "Save 8", panel.get_focused_element().text)
 	if OS.get_cmdline_user_args().has("--shot"):
 		(await _shot()).save_png(OS.get_environment("SHOT"))
 	for button: JoyButton in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_A]:
 		await _pad(button)
-	_check("start", panel.query("#status").text == "Герой Странник 2, сложность высокая", panel.query("#status").text)
+	_check("start", panel.query("#status").text == "Wanderer 2, hard mode", panel.query("#status").text)
 	return true

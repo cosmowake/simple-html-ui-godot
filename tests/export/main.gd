@@ -1,5 +1,5 @@
 extends Node
-# Runs inside the exported game: everything a page uses must have come along.
+# Checks that a page finds everything it uses. This is also run in an exported game.
 
 var panel := HtmlPanel.new()
 var failed := 0
@@ -19,8 +19,8 @@ func _ready() -> void:
 	_check("font", _rect("#with").size.x > _rect("#without").size.x + 2.0, "%s %s" % [_rect("#with"), _rect("#without")])
 	var files: PackedStringArray = panel._native.get_files()
 	_check("background", files.has("res://shared/back.png"), str(files))
-	_check("excluded page stays out", not FileAccess.file_exists("res://drafts/draft.html"))
-	_check("ignored folder stays out", not FileAccess.file_exists("res://ignored/page.html"))
+	_check("excluded page stays out", OS.has_feature("editor") or not FileAccess.file_exists("res://drafts/draft.html"))
+	_check("ignored folder stays out", OS.has_feature("editor") or not FileAccess.file_exists("res://ignored/page.html"))
 	# Not named in any page:
 	panel.query("#later").set_attr("src", "later.png")
 	panel.query("#later2").set_attr("src", "res://shared/compressed.png")
@@ -28,7 +28,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	_size("image set by a script", "#later", Vector2(20, 10))
 	_size("image that Godot compressed", "#later2", Vector2(16, 16))
-	print("EXPORTED GAME: ", "FAILED" if failed else "OK")
+	print("GAME: ", "FAILED" if failed else "OK")
 	get_tree().quit(1 if failed else 0)
 
 func _rect(selector: String) -> Rect2:

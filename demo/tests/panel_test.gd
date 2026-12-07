@@ -83,6 +83,12 @@ func _run() -> bool:
 	await _wait(0.5)
 	_check("wheel scrolls the list", _near((await _shot()).get_pixel(250, 190), Color.AQUA) == false)
 
+	panel.load_html("<style>body { margin: 0 } @keyframes k { from { width: 10px } to { width: 100px } } div { height: 50px; background: #f0f; animation: k 300ms linear both }</style><div></div>")
+	await _wait(1.0)
+	_check("@keyframes", panel.query("div").get_rect().size.x == 100.0, str(panel.query("div").get_rect()))
+	panel.load_file("res://tests/pages/basic.html")
+	await _frames(5)
+	panel.query("#box").set_style("background", "lime")
 	panel.size = Vector2(300, 200)
 	await _frames(3)
 	_pixel(await _shot(), "survives a resize", Vector2i(70, 45), Color.LIME)

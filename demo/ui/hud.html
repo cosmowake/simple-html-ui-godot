@@ -29,15 +29,15 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .skill { position: relative; width: 52px; height: 52px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; transition: transform .15s; }
 .skill:hover { transform: scale(1.08); } .key { position: absolute; left: 5px; top: 2px; font-size: 11px; opacity: .8; } .cd { font-size: 18px; font-weight: bold; }
 </style></head><body>
-<section class="panel vitals"><h2>Состояние</h2><div class="bar hp"><div class="fill" id="hp-fill" data-bind="style.width: hp_width" style="width:72%"></div><span class="val" id="hp-val" data-bind="hp">72 / 100</span></div>
+<section class="panel vitals"><h2>Health</h2><div class="bar hp"><div class="fill" id="hp-fill" data-bind="style.width: hp_width" style="width:72%"></div><span class="val" id="hp-val" data-bind="hp">72 / 100</span></div>
 <div class="bar mp"><div class="fill" id="mp-fill" style="width:45%"></div><span class="val" id="mp-val">45 / 100</span></div>
 <div class="bar st"><div class="fill" id="st-fill" style="width:90%"></div><span class="val" id="st-val">90 / 100</span></div></section>
-<section class="panel quests"><h2>Задания</h2><ul><li class="quest"><span class="dot"></span><span class="qt">Найти старый маяк</span><span class="qp">0/1</span></li>
-<li class="quest"><span class="dot"></span><span class="qt">Собрать сосновую смолу</span><span class="qp">7/12</span></li>
-<li class="quest"><span class="dot"></span><span class="qt">Вернуть карту лоцмана</span><span class="qp">1/1</span></li>
+<section class="panel quests"><h2>Quests</h2><ul><li class="quest"><span class="dot"></span><span class="qt">Find the old lighthouse</span><span class="qp">0/1</span></li>
+<li class="quest"><span class="dot"></span><span class="qt">Gather pine resin</span><span class="qp">7/12</span></li>
+<li class="quest"><span class="dot"></span><span class="qt">Return the pilot's map</span><span class="qp">1/1</span></li>
 <li class="quest"><span class="dot"></span><span class="qt">Repair the bridge</span><span class="qp">3/5</span></li>
 <li class="quest"><span class="dot"></span><span class="qt">Talk to the keeper</span><span class="qp">0/1</span></li></ul></section>
-<section class="panel inv"><h2>Инвентарь</h2><div class="grid"><div class="slot rare"><i class="icon" style="background:hsl(0 60% 45%)"></i><b class="qty">1</b></div>
+<section class="panel inv"><h2>Inventory</h2><div class="grid"><div class="slot rare"><i class="icon" style="background:hsl(0 60% 45%)"></i><b class="qty">1</b></div>
 <div class="slot"><i class="icon" style="background:hsl(37 60% 45%)"></i><b class="qty">14</b></div>
 <div class="slot"><i class="icon" style="background:hsl(74 60% 45%)"></i><b class="qty">27</b></div>
 <div class="slot"><i class="icon" style="background:hsl(111 60% 45%)"></i><b class="qty">40</b></div>
@@ -77,14 +77,14 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 <div class="slot"><i class="icon" style="background:hsl(289 60% 45%)"></i><b class="qty">86</b></div>
 <div class="slot"><i class="icon" style="background:hsl(326 60% 45%)"></i><b class="qty">99</b></div>
 <div class="slot"><i class="icon" style="background:hsl(3 60% 45%)"></i><b class="qty">13</b></div></div></section>
-<section class="panel log"><h2>Журнал</h2><p class="msg"><em>[12:00]</em> <strong>Лира:</strong> сообщение номер 0, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:01]</em> <strong>Лира:</strong> сообщение номер 1, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:02]</em> <strong>Лира:</strong> сообщение номер 2, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:03]</em> <strong>Лира:</strong> сообщение номер 3, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:04]</em> <strong>Лира:</strong> сообщение номер 4, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:05]</em> <strong>Лира:</strong> сообщение номер 5, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:06]</em> <strong>Лира:</strong> сообщение номер 6, достаточно длинное, чтобы перенестись на вторую строку.</p>
-<p class="msg"><em>[12:07]</em> <strong>Лира:</strong> сообщение номер 7, достаточно длинное, чтобы перенестись на вторую строку.</p></section>
+<section class="panel log"><h2>Log</h2><p class="msg"><em>[12:00]</em> <strong>Lyra:</strong> message number 0, long enough to need a second line.</p>
+<p class="msg"><em>[12:01]</em> <strong>Lyra:</strong> message number 1, long enough to need a second line.</p>
+<p class="msg"><em>[12:02]</em> <strong>Lyra:</strong> message number 2, long enough to need a second line.</p>
+<p class="msg"><em>[12:03]</em> <strong>Lyra:</strong> message number 3, long enough to need a second line.</p>
+<p class="msg"><em>[12:04]</em> <strong>Lyra:</strong> message number 4, long enough to need a second line.</p>
+<p class="msg"><em>[12:05]</em> <strong>Lyra:</strong> message number 5, long enough to need a second line.</p>
+<p class="msg"><em>[12:06]</em> <strong>Lyra:</strong> message number 6, long enough to need a second line.</p>
+<p class="msg"><em>[12:07]</em> <strong>Lyra:</strong> message number 7, long enough to need a second line.</p></section>
 <section class="skills"><button class="skill"><span class="key">1</span><span class="cd">3</span></button>
 <button class="skill"><span class="key">2</span><span class="cd">6</span></button>
 <button class="skill"><span class="key">3</span><span class="cd">9</span></button>

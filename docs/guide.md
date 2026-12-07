@@ -1,7 +1,7 @@
-# Как пользоваться
+# Guide
 
-1. Добавьте в сцену узел `HtmlPanel` и укажите в поле Source страницу `.html`. Она сразу видна в редакторе.
-2. Меняйте страницу из GDScript:
+1. Add an `HtmlPanel` to a scene, and choose an `.html` page in its Source property. The editor shows it right away.
+2. Change the page from GDScript:
 
 ```gdscript
 @onready var hud: HtmlPanel = $Hud
@@ -15,9 +15,11 @@ func _on_dom_event(type: StringName, element: HtmlElement, _detail: Dictionary) 
         hud.query("#inventory").toggle_class("visible")
 ```
 
-## Привязка данных
+All methods are described in the editor's help: search it for `HtmlPanel`, `HtmlElement` and `HtmlWorldPanel`.
 
-Страница сама говорит, куда поставить значение:
+## Data
+
+The page says where a value goes:
 
 ```html
 <b data-bind="hp"></b>
@@ -25,28 +27,30 @@ func _on_dom_event(type: StringName, element: HtmlElement, _detail: Dictionary) 
 <img data-bind="attr.src: icon">
 ```
 
-`set_data` можно вызывать хоть каждый кадр: если значение не изменилось, ничего не перерисовывается.
-После перезагрузки страницы данные подставляются снова.
+You can call `set_data` every frame: values that did not change cost nothing. If the page is loaded again, they are put
+in place again.
 
-## Клавиатура и геймпад
+## Files
 
-Когда меню открылось, вызовите `menu.grab_focus()`, как у обычных кнопок Godot. Дальше всё работает само:
-стрелки и крестовина геймпада переходят к ближайшему элементу, Enter, пробел и кнопка A нажимают его, Tab
-идёт по порядку.
+Links in a page are relative to it, or full paths like `res://ui/icon.png`. Exported games contain all `.html` and
+`.css` files and everything that they name, except for what you exclude in the export settings.
 
-- Первым выделяется элемент с атрибутом `autofocus`, а если его нет, первый на странице.
-- Выделенный элемент оформляется через `:focus-visible`.
-- Выделить можно кнопки, поля, ссылки и любой элемент с `tabindex="0"`.
-- Чтобы временно отключить часть страницы, например под открытым окном, добавьте ей атрибут `inert`.
-- Из кода: `element.focus()`, `element.blur()`, `element.has_focus()`, `menu.get_focused_element()`.
+## Keyboard and gamepad
 
-Клавиши, которые странице не нужны, достаются игре. Для HUD снимите галочку Focusable: тогда он вообще
-не трогает клавиатуру.
+When a menu opens, call `menu.grab_focus()`, as with Godot's own buttons. The rest happens by itself: arrow keys and the
+D-pad go to the nearest element, Enter, Space and the A button press it, Tab goes through all of them.
 
-Галочка Mouse Passthrough решает, что будет с кликом по пустому месту: он уйдёт в игру (HUD) или останется
-на странице (меню).
+- The first one to be selected is the one with the attribute `autofocus`, or else the first one on the page.
+- Style what is selected with `:focus-visible`.
+- Buttons, fields, links, and everything with `tabindex="0"` can be selected.
+- To turn off a part of the page for a while, like the one behind a dialog, give it the attribute `inert`.
+- In code: `element.focus()`, `element.blur()`, `element.has_focus()`, `menu.get_focused_element()`.
 
-## Поля для текста
+Keys that the page has no use for go to the game. Turn off Focusable for a HUD: then it does not touch the keyboard.
+
+Mouse Passthrough decides about clicks on empty space: they go to the game (for a HUD) or stay on the page (for a menu).
+
+## Text fields
 
 ```html
 <input id="name" type="text" maxlength="16">
@@ -64,25 +68,40 @@ func _on_dom_event(type: StringName, element: HtmlElement, detail: Dictionary) -
         start_game()
 ```
 
-Escape или клик мимо выходит из поля. Пока игрок печатает, буквы не доходят до `_unhandled_input`, но
-`Input.is_action_pressed` их видит. Если игра двигает героя через него, проверяйте, что
-`get_focused_element()` вернул `null`.
+Escape or a click somewhere else leaves the field. While the player types, letters do not reach `_unhandled_input`, but
+`Input.is_action_pressed` does see them. If your game moves the hero with it, check that `get_focused_element()` is `null`.
 
-Пример: сцена `demo/scenes/menu.tscn`.
+## Pages in the 3D world
 
-## Правки на лету
+Add an `HtmlWorldPanel`. Its page is in `page`, and works like any `HtmlPanel`:
 
-Пока игра запущена из редактора, сохранённые файлы подхватываются за полсекунды. При правке CSS
-меняется только оформление. При правке HTML, картинок или шрифтов страница загружается заново и
-приходит сигнал `loaded`; элементы, полученные раньше, больше не действуют.
+```gdscript
+$Terminal.page.set_data({"door": "locked"})
+$Terminal.page.dom_event.connect(_on_dom_event)
+```
 
-## Если что-то не работает
+Page Size is in pixels, and Pixel Size says how big one is in the world. If text looks blurry up close, raise Resolution
+Scale. Billboard always turns the page to the camera, for a health bar above a head.
 
-Ошибки видны во вкладке Output, с файлом и строкой:
+Players click it with the mouse. If the mouse is captured, as in a shooter, they point with the middle of the screen. Max
+Distance is how near they have to be, and Blocked By is what they cannot click through. If your game points in some other
+way, call `HtmlWorldPanel.aim()`.
+
+The page is drawn again only when it changes.
+
+## Changes as you save
+
+While the game runs from the editor, it notices saved files within half a second. Changes to CSS only change the looks.
+Changes to HTML, images and fonts load the page again: you get the signal `loaded`, and the elements that you had are no
+longer valid.
+
+## If something does not work
+
+Mistakes are in the Output tab, with the file and the line:
 
 ```
 res://ui/hud.css:12: unknown property or value: colr
 cannot load res://ui/icon.png: file not found (used by res://ui/hud.html)
 ```
 
-Что поддерживается, написано в [css.md](css.md).
+See also [which CSS works](css.md).

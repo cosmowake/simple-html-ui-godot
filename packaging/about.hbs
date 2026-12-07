@@ -1,0 +1,21 @@
+# Licenses
+
+HUDML is made with the work of many people. If you publish a game that uses HUDML, show this file
+somewhere, for example next to the license of Godot.
+
+The source code of every part is at `https://crates.io/crates/<name>/<version>`. This is also where to
+get the source code of those under the Mozilla Public License, such as
+[Stylo](https://github.com/servo/stylo) and [godot-rust](https://github.com/godot-rust/gdext). HUDML
+has not changed it.
+
+{{#each licenses}}
+## {{{name}}}
+
+{{#each used_by}}- [{{{crate.name}}} {{{crate.version}}}](https://crates.io/crates/{{{crate.name}}}/{{{crate.version}}})
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/each}}

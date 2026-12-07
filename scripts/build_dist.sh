@@ -12,13 +12,13 @@ mkdir -p "$out"
 case "$1" in
   windows)
     # Without this, players would have to install Microsoft's Visual C++ runtime.
-    RUSTFLAGS="-C target-feature=+crt-static" cargo build -p hudml --profile "$profile" --target x86_64-pc-windows-msvc
+    RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked -p hudml --profile "$profile" --target x86_64-pc-windows-msvc
     cp "target/x86_64-pc-windows-msvc/$profile/hudml.dll" "$out/hudml.windows.x86_64.dll"
     ;;
 
   linux)
     # The oldest glibc that Godot itself runs with.
-    cargo zigbuild -p hudml --profile "$profile" --target x86_64-unknown-linux-gnu.2.28
+    cargo zigbuild --locked -p hudml --profile "$profile" --target x86_64-unknown-linux-gnu.2.28
     lib="$out/libhudml.linux.x86_64.so"
     cp "target/x86_64-unknown-linux-gnu/$profile/libhudml.so" "$lib"
     newest="$(LC_ALL=C readelf -V "$lib" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
@@ -29,7 +29,7 @@ case "$1" in
   macos)
     export MACOSX_DEPLOYMENT_TARGET=11.0
     for target in aarch64-apple-darwin x86_64-apple-darwin; do
-      cargo build -p hudml --profile "$profile" --target "$target"
+      cargo build --locked -p hudml --profile "$profile" --target "$target"
     done
     framework="$out/libhudml.macos.framework"
     mkdir -p "$framework/Resources"

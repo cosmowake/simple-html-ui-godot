@@ -4,4 +4,7 @@ compatibility_minimum = "4.6"
 reloadable = true
 
 [libraries]
+; Made by scripts/build.sh. What people download has packaging/hudml.gdextension instead.
+windows = "bin/hudml.windows.dll"
+linux = "bin/libhudml.linux.so"
 macos = "bin/libhudml.macos.dylib"
