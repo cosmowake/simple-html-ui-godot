@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100vh; padding: 20px; display: flex; flex-direction: column; gap: 16px; border-radius: 24px; background: #10161b; font: bold 40px sans-serif; color: #cfe9e4; }
+  #code { height: 76px; line-height: 76px; border-radius: 12px; background: #06241f; color: #49e0b4; text-align: center; letter-spacing: 12px; transition: background .2s; }
+  #code.wrong { background: #5a1414; color: #ff8f7a; }
+  #code.right { background: #16593f; color: #d6ffe9; }
+  #keys { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  button { border: 0; border-radius: 12px; background: #24313a; color: inherit; font: inherit; transition: background .1s; }
+  button:hover { background: #3a4c58; }
+  button:active { background: #49e0b4; color: #06241f; }
+</style>
+</head>
+<body>
+  <div id="code" data-bind="code; attr.class: state"></div>
+  <div id="keys"></div>
+</body>
+</html>

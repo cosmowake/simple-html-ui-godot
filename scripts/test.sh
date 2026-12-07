@@ -26,7 +26,7 @@ for method in forward_plus gl_compatibility; do
     echo "Godot, $method: $(tail -1 "$log")"
   done
 done
-for test in hud_scene_test menu_scene_test; do
+for test in hud_scene_test menu_scene_test inventory_scene_test room_scene_test; do
   godot --script "res://tests/$test.gd"
   echo "$test: $(tail -1 "$log")"
 done
