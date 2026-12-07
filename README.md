@@ -7,7 +7,7 @@ Game UI for Godot 4 in HTML and CSS: menus, HUDs, inventories, screens in the 3D
 ![An inventory made with HUDML](docs/images/inventory.png)
 
 - **Not a browser.** Pages are laid out by [Blitz](https://github.com/DioxusLabs/blitz), which uses Firefox's CSS
-  engine, and drawn by Godot itself. The library is about 15 MB per system.
+  engine, and drawn by Godot itself. The library is 15 to 30 MB, depending on the system.
 - **Real CSS.** Flexbox, grid, variables, transitions, animations, gradients, shadows, transforms.
   [What works and what doesn't](docs/css.md).
 - **GDScript, no JavaScript.** Your game changes the page and hears about clicks.

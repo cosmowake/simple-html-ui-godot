@@ -50,7 +50,7 @@ jobs:
           pattern: bin-*
           path: dist/bin
           merge-multiple: true
-      - run: cargo install --locked cargo-about@0.9.3
+      - run: cargo install --locked --features cli cargo-about@0.9.3
       - run: scripts/licenses.sh
       - run: scripts/package.sh
       - uses: actions/upload-artifact@v7
