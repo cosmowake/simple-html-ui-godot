@@ -281,6 +281,54 @@ impl HtmlElement {
         Some(self.link(found))
     }
 
+    /// What is in a text field.
+    #[func]
+    fn get_value(&self) -> GString {
+        let value = self.with_layout(|doc| {
+            let node = doc.get_node(self.node)?;
+            let field = node.element_data()?.text_input_data();
+            Some(field.map_or_else(|| node.attr(LocalName::from("value")).unwrap_or_default().to_owned(), |f| f.editor.text().to_string()))
+        });
+        (&value.flatten().unwrap_or_default()).into()
+    }
+
+    #[func]
+    fn set_value(&self, value: GString) {
+        self.with_layout(|_| ()); // makes the field, if it is new
+        self.write(|doc| doc.mutate().set_attribute(self.node, attr_name("value"), &value.to_string()));
+    }
+
+    /// Whether a checkbox or radio button is on.
+    #[func]
+    fn get_checked(&self) -> bool {
+        self.with_layout(|doc| doc.get_node(self.node)?.element_data()?.checkbox_input_checked()).flatten().unwrap_or(false)
+    }
+
+    #[func]
+    fn set_checked(&self, on: bool) {
+        self.with_layout(|_| ());
+        self.write(|doc| doc.mutate().set_attribute(self.node, attr_name("checked"), if on { "true" } else { "false" }));
+    }
+
+    #[func]
+    fn focus(&self) {
+        if let Some(mut panel) = self.panel().filter(|_| self.is_valid()) {
+            panel.bind_mut().focus_node(self.node);
+        }
+    }
+
+    #[func]
+    fn blur(&self) {
+        if let Some(mut panel) = self.panel().filter(|_| self.is_valid()) {
+            panel.bind_mut().blur_node(self.node);
+        }
+    }
+
+    #[func]
+    fn has_focus(&self) -> bool {
+        self.is_valid() && self.panel().is_some_and(|p| p.bind().focused() == Some(self.node))
+    }
+
     /// Where the element is inside the panel.
     #[func]
     fn get_rect(&self) -> Rect2 {
@@ -290,7 +338,7 @@ impl HtmlElement {
 
     /// Scrolls whatever the element is in until it can be seen.
     #[func]
-    fn scroll_into_view(&self) {
+    pub fn scroll_into_view(&self) {
         self.with_layout(|doc| {
             let outward: Vec<NodeId> = std::iter::successors(doc.get_node(self.node).and_then(|n| n.parent), |&n| doc.get_node(n)?.parent).collect();
             for scroller in outward {

@@ -19,8 +19,10 @@ extends Control
 ## [/codeblock]
 
 ## Something happened to an element, like [code]&"click"[/code]. [param detail] has a
-## [code]position[/code] and a [code]button[/code] for mouse events, and the new [code]value[/code]
-## for [code]&"input"[/code].
+## [code]position[/code] and a [code]button[/code] for mouse events, the new [code]value[/code] for
+## [code]&"input"[/code], and for [code]&"keydown"[/code] and [code]&"keyup"[/code] a [code]key[/code]
+## like [code]"a"[/code] or [code]"Enter"[/code], a [code]keycode[/code] like [constant KEY_A],
+## [code]echo[/code], [code]shift[/code], [code]ctrl[/code], [code]alt[/code] and [code]meta[/code].
 signal dom_event(type: StringName, element: HtmlElement, detail: Dictionary)
 ## A page was loaded, also by hot reload. Elements of the page before it are no longer valid.
 signal loaded
@@ -39,6 +41,21 @@ const _SECONDS_BETWEEN_CHECKS := 0.5
 ## While you run the game from the editor, show changes to the page's files as soon as they are saved.
 @export var hot_reload := true
 
+## Clicks on empty parts of the page go to whatever is behind it.
+@export var mouse_passthrough := true:
+	set(value):
+		mouse_passthrough = value
+		if _native:
+			_native.mouse_passthrough = value
+
+## The page can be used with the keyboard and a gamepad, and text can be typed into it. Call
+## [method Control.grab_focus] when a menu opens. Turn it off for a HUD that should leave the arrow
+## keys to the game.
+@export var focusable := true:
+	set(value):
+		focusable = value
+		focus_mode = FOCUS_ALL if value else FOCUS_NONE
+
 # A script cannot name the native classes: where there is no native code, it would not load.
 var _native: Control
 var _elements := {} # node key -> WeakRef of HtmlElement, so that the same element is the same object
@@ -50,6 +67,7 @@ var _stamps := {} # file -> when it was changed and its size
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE # the page inside gets the mouse
+	focus_mode = FOCUS_ALL
 	if not ClassDB.class_exists(&"HtmlPanelNative"):
 		push_error("HUDML does not support this platform: %s" % OS.get_name())
 		return
@@ -80,6 +98,21 @@ func _exit_tree() -> void:
 	if _timer:
 		_timer.queue_free()
 		_timer = null
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_FOCUS_ENTER and _native:
+		_native.got_focus()
+	elif what == NOTIFICATION_FOCUS_EXIT and _native:
+		_native.lost_focus()
+
+func _gui_input(event: InputEvent) -> void:
+	if _native and _native.key_input(event):
+		accept_event()
+
+# Set in _init, and by focusable.
+func _validate_property(property: Dictionary) -> void:
+	if property.name in [&"mouse_filter", &"focus_mode"]:
+		property.usage = PROPERTY_USAGE_NONE
 
 func _get_configuration_warnings() -> PackedStringArray:
 	if source.is_empty():
@@ -116,6 +149,10 @@ func query_all(selector: String) -> Array[HtmlElement]:
 ## The element with this id, or null.
 func get_element_by_id(id: String) -> HtmlElement:
 	return query('[id="%s"]' % id.c_escape())
+
+## The element that the keyboard and gamepad work on, or null.
+func get_focused_element() -> HtmlElement:
+	return _wrap(_native.get_focused_element()) if _native else null
 
 ## Puts values where the page asks for them with [code]data-bind[/code]. Values given before stay,
 ## and are put in place again when the page is reloaded.

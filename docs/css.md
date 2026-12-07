@@ -23,5 +23,18 @@
 | Фон у строчного элемента | цвет есть, но без `padding` и `border-radius`; поможет `display: inline-block` |
 | `filter`, `backdrop-filter`, маски, `background-clip: text` | нет |
 | `transition` | работает |
+| `:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled` | работает |
+| `cursor` | работает; своей картинкой нельзя |
+| `overflow: scroll` | работает: колесо, тачпад, палец, полоса прокрутки; полоса видна, пока список движется |
+| `scrollbar-color`, `scrollbar-width` | работает |
+
+| Поля | Состояние |
+|---|---|
+| `input type="text"`, `textarea`, `maxlength` | работает |
+| `input type="checkbox"` | работает; цвет галочки задаёт `color`, а не `accent-color` |
+| `placeholder` | нет |
+| `input type="password"` | текст не скрывается |
+| `select`, `input type="range"` | нет |
+| Отмена набора (Ctrl+Z) | нет |
 
 Строки текста могут стоять на пиксель выше, чем в браузере.

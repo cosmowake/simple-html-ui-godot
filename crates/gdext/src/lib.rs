@@ -3,7 +3,11 @@ use godot::prelude::*;
 mod element;
 mod emitter;
 mod files;
+mod focus;
+mod input;
+mod keys;
 mod panel;
+mod shell;
 
 struct HudmlExtension;
 

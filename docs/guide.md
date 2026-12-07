@@ -28,6 +28,48 @@ func _on_dom_event(type: StringName, element: HtmlElement, _detail: Dictionary) 
 `set_data` можно вызывать хоть каждый кадр: если значение не изменилось, ничего не перерисовывается.
 После перезагрузки страницы данные подставляются снова.
 
+## Клавиатура и геймпад
+
+Когда меню открылось, вызовите `menu.grab_focus()`, как у обычных кнопок Godot. Дальше всё работает само:
+стрелки и крестовина геймпада переходят к ближайшему элементу, Enter, пробел и кнопка A нажимают его, Tab
+идёт по порядку.
+
+- Первым выделяется элемент с атрибутом `autofocus`, а если его нет, первый на странице.
+- Выделенный элемент оформляется через `:focus-visible`.
+- Выделить можно кнопки, поля, ссылки и любой элемент с `tabindex="0"`.
+- Чтобы временно отключить часть страницы, например под открытым окном, добавьте ей атрибут `inert`.
+- Из кода: `element.focus()`, `element.blur()`, `element.has_focus()`, `menu.get_focused_element()`.
+
+Клавиши, которые странице не нужны, достаются игре. Для HUD снимите галочку Focusable: тогда он вообще
+не трогает клавиатуру.
+
+Галочка Mouse Passthrough решает, что будет с кликом по пустому месту: он уйдёт в игру (HUD) или останется
+на странице (меню).
+
+## Поля для текста
+
+```html
+<input id="name" type="text" maxlength="16">
+<input id="hard" type="checkbox">
+```
+
+```gdscript
+var player_name := menu.query("#name").value
+var is_hard := menu.query("#hard").checked
+
+func _on_dom_event(type: StringName, element: HtmlElement, detail: Dictionary) -> void:
+    if type == &"input":
+        print(element.id, " = ", detail.value)
+    if type == &"keydown" and element.id == "name" and detail.key == "Enter":
+        start_game()
+```
+
+Escape или клик мимо выходит из поля. Пока игрок печатает, буквы не доходят до `_unhandled_input`, но
+`Input.is_action_pressed` их видит. Если игра двигает героя через него, проверяйте, что
+`get_focused_element()` вернул `null`.
+
+Пример: сцена `demo/scenes/menu.tscn`.
+
 ## Правки на лету
 
 Пока игра запущена из редактора, сохранённые файлы подхватываются за полсекунды. При правке CSS

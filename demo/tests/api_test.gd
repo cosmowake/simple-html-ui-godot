@@ -53,6 +53,7 @@ func _elements() -> void:
 	deep.scroll_into_view()
 	await _wait(0.5)
 	_check("scroll_into_view", window.encloses(deep.get_rect()), "%s in %s" % [deep.get_rect(), window])
+	_check("scrolling does not move the box itself", panel.query("#scroll").get_rect() == window, str(panel.query("#scroll").get_rect()))
 
 func _data() -> void:
 	var bar: HtmlElement = panel.query("#bar")

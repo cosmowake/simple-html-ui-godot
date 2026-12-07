@@ -16,6 +16,16 @@ var text: String:
 	get: return _native.get_text()
 	set(value): _native.set_text(value)
 
+## What is in a text field.
+var value: String:
+	get: return _native.get_value()
+	set(value): _native.set_value(value)
+
+## Whether a checkbox or radio button is on.
+var checked: bool:
+	get: return _native.get_checked()
+	set(value): _native.set_checked(value)
+
 var _panel: HtmlPanel
 var _native: Variant # HtmlElementNative; see HtmlPanel for why that cannot be written here
 
@@ -86,6 +96,17 @@ func query_all(selector: String) -> Array[HtmlElement]:
 ## for events: a click on an icon inside a button is a click on the icon.
 func closest(selector: String) -> HtmlElement:
 	return _wrap(_native.closest(selector))
+
+## Lets the keyboard and gamepad work on this element. Does nothing if it cannot have the focus, like
+## plain text or a disabled button.
+func focus() -> void:
+	_native.focus()
+
+func blur() -> void:
+	_native.blur()
+
+func has_focus() -> bool:
+	return _native.has_focus()
 
 ## Where the element is inside the panel.
 func get_rect() -> Rect2:

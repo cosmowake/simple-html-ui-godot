@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/core", "crates/gdext", "crates/probe"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.0.1"
@@ -13,11 +14,15 @@ license = "MIT"
 blitz-dom    = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "woff", "floats"] }
 blitz-html   = { version = "=0.3.0-beta.6", default-features = false }
 blitz-traits = { version = "=0.3.0-beta.6", default-features = false }
-blitz-paint  = { version = "=0.3.0-beta.6", default-features = false, features = ["svg"] }
+blitz-paint  = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "scrollbars"] }
 anyrender    = "0.15"
 peniko       = "0.6"
 parley       = { version = "0.13", default-features = false, features = ["std"] }
 godot        = { version = "=0.5.6", features = ["api-4-6"] }
+
+# See vendor/README.md.
+[patch.crates-io]
+blitz-dom = { path = "vendor/blitz-dom" }
 
 # Debug builds of Stylo are unusably slow, so dependencies are always optimized.
 [profile.dev.package."*"]

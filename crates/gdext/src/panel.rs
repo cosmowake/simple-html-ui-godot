@@ -1,32 +1,32 @@
 use std::{
     collections::HashMap,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
-use blitz_dom::{Document, DocumentConfig, EventDriver, EventHandler, LocalName, NodeId};
+use blitz_dom::{Document, DocumentConfig, EventHandler, LocalName, NodeId, UserAgentStylesheet};
 use blitz_html::{HtmlDocument, HtmlProvider};
 use blitz_traits::{
-    events::{
-        BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, DomEvent, DomEventData, EventState,
-        MouseEventButton, MouseEventButtons, PointerCoords, UiEvent,
-    },
+    events::{BlitzPointerId, BlitzWheelDelta, DomEvent, DomEventData, EventState, MouseEventButton, MouseEventButtons, UiEvent},
     shell::{ColorScheme, ShellProvider, Viewport},
 };
 use godot::{
-    classes::{
-        Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton, InputEventMouseMotion,
-        Time, notify::ControlNotification,
-    },
+    classes::{Control, DisplayServer, IControl, InputEvent, InputEventMouse, InputEventMouseButton, Time, notify::ControlNotification},
     global::MouseButton,
     prelude::*,
 };
 use hudml_core::SceneBuilder;
+use keyboard_types::Modifiers;
 
-use crate::{element::HtmlElement, emitter::Emitter, files};
+use crate::{element::HtmlElement, emitter::Emitter, files, focus, input::InputState, keys, shell::Shell};
+
+/// What is different from a browser: dragging is not for selecting text, and everything shows
+/// when it has the focus.
+static GAME_CSS: LazyLock<UserAgentStylesheet> = LazyLock::new(|| {
+    UserAgentStylesheet::parse(
+        "* { user-select: none } [inert] { pointer-events: none } :focus-visible { outline: 2px solid #4d90fe }",
+    )
+});
 
 /// Events that GDScript hears about. Pointer movement is left out: there is too much of it.
 const REPORTED_EVENTS: [&str; 12] = [
@@ -34,20 +34,10 @@ const REPORTED_EVENTS: [&str; 12] = [
     "input", "focus", "blur", "keydown", "keyup",
 ];
 
-struct Shell {
-    redraw: Arc<AtomicBool>,
-}
-
-impl ShellProvider for Shell {
-    fn request_redraw(&self) {
-        self.redraw.store(true, Ordering::Relaxed);
-    }
-}
-
-struct Page {
-    doc: HtmlDocument,
+pub struct Page {
+    pub doc: HtmlDocument,
     scene: SceneBuilder,
-    viewport: (u32, u32, f32),
+    pub viewport: (u32, u32, f32),
     /// Files it was made from.
     files: Arc<Mutex<Vec<String>>>,
     /// Set from GDScript, to notice when nothing would change.
@@ -64,9 +54,14 @@ pub struct HtmlPanel {
     source: GString,
     /// If the page came from a string: the string, and where links in it start from.
     html: Option<(GString, GString)>,
-    page: Option<Page>,
+    pub page: Option<Page>,
     emitter: Option<Emitter>,
-    redraw: Arc<AtomicBool>,
+    pub shell: Arc<Shell>,
+    pub input: InputState,
+    /// Clicks on empty parts of the page go to whatever is behind it.
+    #[var]
+    #[init(val = true)]
+    mouse_passthrough: bool,
     timings: Vector3,
     base: Base<Control>,
 }
@@ -95,7 +90,7 @@ impl HtmlPanel {
 
     /// Something changed: draw again on the next frame.
     pub fn wake(&mut self) {
-        self.redraw.store(true, Ordering::Relaxed);
+        self.shell.request_redraw();
         self.base_mut().set_process(true);
     }
 
@@ -121,8 +116,9 @@ impl HtmlPanel {
             viewport: Some(Viewport::new(w, h, scale, ColorScheme::Dark)),
             base_url: files::path_to_url(path).map(|u| u.to_string()),
             net_provider: Some(Arc::new(files::FileProvider { page: path.into(), files: files.clone() })),
-            shell_provider: Some(Arc::new(Shell { redraw: self.redraw.clone() })),
+            shell_provider: Some(self.shell.clone()),
             html_parser_provider: Some(Arc::new(HtmlProvider)),
+            ua_stylesheets: vec![UserAgentStylesheet::default_sheet(), GAME_CSS.clone()],
             font_ctx: Some(files::font_context()),
             ..Default::default()
         };
@@ -135,6 +131,8 @@ impl HtmlPanel {
             }
         }
         self.page = Some(Page { doc, scene: SceneBuilder::new(), viewport, files, styles: HashMap::new() });
+        self.input.page_changed();
+        self.follow_focus();
         self.wake();
         self.base_mut().emit_signal("loaded", &[]);
     }
@@ -158,46 +156,25 @@ impl HtmlPanel {
         emitter.draw(&page.scene.take(), scale);
         let ms = |d: Duration| d.as_secs_f32() * 1e3;
         self.timings = Vector3::new(ms(resolved - start), ms(painted - resolved), ms(painted.elapsed()));
+        self.follow_focus();
     }
 
-    fn send(&mut self, event: UiEvent) {
-        let Some(page) = &mut self.page else { return };
-        let id = page.doc.id();
-        let mut seen = vec![];
-        EventDriver::new(&mut page.doc, Collector(&mut seen)).handle_ui_event(event);
-        self.wake();
-        let panel = self.base().instance_id();
-        for (name, node, detail) in seen {
-            let element = HtmlElement::create(panel, id, node);
-            let args = [StringName::from(name).to_variant(), element.to_variant(), detail.to_variant()];
-            self.base_mut().emit_signal("dom_event", &args);
-        }
+    /// Where on the page it is, with the page scrolled.
+    pub fn page_point(&self, p: Vector2) -> (f32, f32) {
+        let scroll = self.page.as_ref().map(|p| p.doc.viewport_scroll());
+        scroll.map_or((p.x, p.y), |s| (p.x + s.x as f32, p.y + s.y as f32))
     }
 
-    fn pointer(&self, position: Vector2, event: &Gd<InputEventMouse>, button: MouseEventButton) -> BlitzPointerEvent {
-        BlitzPointerEvent {
-            id: BlitzPointerId::MOUSE,
-            is_primary: true,
-            coords: self.coords(position),
-            button,
-            buttons: buttons(event),
-            mods: Default::default(),
-            details: Default::default(),
-            element: Default::default(),
-            active_pointers: Default::default(),
+    /// Whether there is anything but background at this point.
+    pub fn is_on_page(&self, point: Vector2) -> bool {
+        let Some(page) = &self.page else { return false };
+        if !self.mouse_passthrough {
+            return true;
         }
-    }
-
-    fn coords(&self, p: Vector2) -> PointerCoords {
-        let (x, y) = self.page.as_ref().map(|p| p.doc.viewport_scroll()).map_or((0.0, 0.0), |s| (s.x as f32, s.y as f32));
-        PointerCoords {
-            page_x: p.x + x,
-            page_y: p.y + y,
-            screen_x: p.x,
-            screen_y: p.y,
-            client_x: p.x,
-            client_y: p.y,
-        }
+        let (x, y) = self.page_point(point);
+        let Some(hit) = page.doc.hit(x, y) else { return false };
+        let node = page.doc.get_node(hit.node_id).and_then(|n| n.element_data());
+        !node.is_some_and(|e| matches!(&*e.name.local, "html" | "body"))
     }
 }
 
@@ -206,7 +183,11 @@ fn buttons(event: &Gd<InputEventMouse>) -> MouseEventButtons {
     MouseEventButtons::from_bits_truncate((event.get_button_mask().ord() & 7) as u8)
 }
 
-struct Collector<'a>(&'a mut Vec<(&'static str, NodeId, VarDictionary)>);
+pub struct Collector<'a> {
+    pub seen: &'a mut Vec<(&'static str, NodeId, VarDictionary)>,
+    pub key: Option<VarDictionary>,
+    pub cancel: Option<&'static str>,
+}
 
 fn detail(event: &DomEvent) -> VarDictionary {
     let mut out = VarDictionary::new();
@@ -232,10 +213,20 @@ fn detail(event: &DomEvent) -> VarDictionary {
 }
 
 impl EventHandler for Collector<'_> {
-    fn handle_event(&mut self, _chain: &[NodeId], event: &mut DomEvent, _doc: &mut dyn Document, _state: &mut EventState) {
-        if REPORTED_EVENTS.contains(&event.name()) {
-            self.0.push((event.name(), event.target, detail(event)));
+    fn handle_event(&mut self, chain: &[NodeId], event: &mut DomEvent, doc: &mut dyn Document, state: &mut EventState) {
+        let name = event.name();
+        if self.cancel == Some(name) {
+            state.prevent_default();
         }
+        let is_click = matches!(name, "click" | "dblclick");
+        if !REPORTED_EVENTS.contains(&name) || (is_click && chain.iter().any(|&n| focus::is_disabled(&doc.inner(), n))) {
+            return;
+        }
+        let detail = match &self.key {
+            Some(key) if matches!(name, "keydown" | "keyup") => key.clone(),
+            _ => detail(event),
+        };
+        self.seen.push((name, event.target, detail));
     }
 }
 
@@ -379,13 +370,14 @@ impl HtmlPanel {
 #[godot_api]
 impl IControl for HtmlPanel {
     fn ready(&mut self) {
+        self.base_mut().set_process_input(false);
         if self.page.is_none() {
             self.reload();
         }
     }
 
     fn process(&mut self, _delta: f64) {
-        let wanted = self.redraw.swap(false, Ordering::Relaxed);
+        let wanted = self.shell.take_redraw();
         if wanted || self.page.as_ref().is_some_and(|p| p.doc.is_animating()) {
             self.draw_page();
         } else {
@@ -397,28 +389,36 @@ impl IControl for HtmlPanel {
         match what {
             ControlNotification::RESIZED => self.wake(),
             ControlNotification::MOUSE_EXIT => {
-                let coords = Vector2::new(-1.0, -1.0);
-                let event = self.pointer(coords, &InputEventMouseMotion::new_gd().upcast(), MouseEventButton::Main);
+                let outside = Vector2::new(-1.0, -1.0);
+                let event = self.pointer(BlitzPointerId::MOUSE, outside, MouseEventButton::Main, MouseEventButtons::None, Modifiers::empty());
                 self.send(UiEvent::PointerLeave(event));
+            }
+            ControlNotification::OS_IME_UPDATE => {
+                let display = DisplayServer::singleton();
+                self.compose(display.ime_get_text(), display.ime_get_selection());
             }
             _ => {}
         }
     }
 
-    /// Clicks on empty parts of the page go to whatever is behind it.
     fn has_point(&self, point: Vector2) -> bool {
-        let Some(page) = &self.page else { return false };
-        let c = self.coords(point);
-        let Some(hit) = page.doc.hit(c.page_x, c.page_y) else { return false };
-        let node = page.doc.get_node(hit.node_id).and_then(|n| n.element_data());
-        !node.is_some_and(|e| matches!(&*e.name.local, "html" | "body"))
+        Rect2::new(Vector2::ZERO, self.base().get_size()).contains_point(point) && self.is_on_page(point)
+    }
+
+    /// Only called while there is a text field in use.
+    fn input(&mut self, event: Gd<InputEvent>) {
+        self.click_anywhere(event);
     }
 
     fn gui_input(&mut self, event: Gd<InputEvent>) {
+        if self.touch_input(&event) {
+            return;
+        }
         let Ok(mouse) = event.try_cast::<InputEventMouse>() else { return };
         let position = mouse.get_position();
+        let mods = keys::modifiers(&mouse.clone().upcast());
         let Ok(click) = mouse.clone().try_cast::<InputEventMouseButton>() else {
-            let event = self.pointer(position, &mouse, MouseEventButton::Main);
+            let event = self.pointer(BlitzPointerId::MOUSE, position, MouseEventButton::Main, buttons(&mouse), mods);
             self.send(UiEvent::PointerMove(event));
             return;
         };
@@ -436,21 +436,12 @@ impl IControl for HtmlPanel {
                 };
                 if click.is_pressed() {
                     let k = f64::from(click.get_factor()).max(0.01);
-                    let event = BlitzWheelEvent {
-                        delta: BlitzWheelDelta::Lines(x * k, y * k),
-                        phase: Default::default(),
-                        source: Default::default(),
-                        coords: self.coords(position),
-                        buttons: buttons(&mouse),
-                        mods: Default::default(),
-                        element: Default::default(),
-                    };
-                    self.send(UiEvent::Wheel(event));
+                    self.wheel(BlitzWheelDelta::Lines(x * k, y * k), position);
                 }
                 return;
             }
         };
-        let event = self.pointer(position, &mouse, button);
-        self.send(if click.is_pressed() { UiEvent::PointerDown(event) } else { UiEvent::PointerUp(event) });
+        let event = self.pointer(BlitzPointerId::MOUSE, position, button, buttons(&mouse), mods);
+        if click.is_pressed() { self.press(event) } else { self.send(UiEvent::PointerUp(event)) }
     }
 }

@@ -17,5 +17,9 @@ blitz-traits.workspace = true
 blitz-paint.workspace = true
 peniko.workspace = true
 parley.workspace = true
+# The versions that Blitz uses
+style = { package = "stylo", version = "0.24.0" }
+keyboard-types = "0.8"
+cursor-icon = "1.2"
 percent-encoding = "2.3"
 data-url = "0.3"

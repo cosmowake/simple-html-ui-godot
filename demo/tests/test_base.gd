@@ -94,3 +94,69 @@ func _button(at: Vector2, button: MouseButton, down: bool) -> void:
 	e.pressed = down
 	view.push_input(e, true)
 	await _frames(2)
+
+# Returns whether the page used it: otherwise it goes on to the game.
+func _push(e: InputEvent) -> bool:
+	view.push_input(e, true)
+	var used := view.is_input_handled()
+	await _frames(2)
+	return used
+
+# With mods like KEY_MASK_SHIFT.
+func _key(code: Key, mods := 0, unicode := 0) -> bool:
+	var used := false
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.unicode = unicode if down else 0
+		e.shift_pressed = mods & KEY_MASK_SHIFT
+		e.ctrl_pressed = mods & KEY_MASK_CTRL
+		e.alt_pressed = mods & KEY_MASK_ALT
+		e.meta_pressed = mods & KEY_MASK_META
+		e.pressed = down
+		used = await _push(e) or used
+	return used
+
+func _type(text: String) -> bool:
+	var used := true
+	for c in text:
+		used = await _key(KEY_NONE, 0, c.unicode_at(0)) and used
+	return used
+
+func _pad(button: JoyButton) -> bool:
+	var used := false
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = button
+		e.pressed = down
+		used = await _push(e) or used
+	return used
+
+# A touch, and the mouse event that Godot makes of it.
+func _touch(at: Vector2, down: bool, finger := 0) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = at
+	e.index = finger
+	e.pressed = down
+	await _push(e)
+	if finger == 0:
+		var m := InputEventMouseButton.new()
+		m.device = InputEvent.DEVICE_ID_EMULATION
+		m.position = at
+		m.global_position = at
+		m.button_index = MOUSE_BUTTON_LEFT
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else (0 as MouseButtonMask)
+		m.pressed = down
+		await _push(m)
+
+func _swipe(from: Vector2, to: Vector2, finger := 0) -> void:
+	await _touch(from, true, finger)
+	for i in 5:
+		var e := InputEventScreenDrag.new()
+		e.position = from.lerp(to, (i + 1) / 5.0)
+		e.relative = (to - from) / 5.0
+		e.index = finger
+		await _push(e)
+	await _wait(0.15) # so that it does not keep rolling
+	await _touch(to, false, finger)

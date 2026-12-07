@@ -21,11 +21,13 @@ godot() {
 cargo test -q -p hudml-core
 godot --headless --import # finds new script classes
 for method in forward_plus gl_compatibility; do
-  for test in panel_test api_test redraw_test; do
+  for test in panel_test api_test input_test redraw_test; do
     godot --rendering-method "$method" --script "res://tests/$test.gd"
     echo "Godot, $method: $(tail -1 "$log")"
   done
 done
-godot --script res://tests/hud_scene_test.gd
-tail -1 "$log"
+for test in hud_scene_test menu_scene_test; do
+  godot --script "res://tests/$test.gd"
+  echo "$test: $(tail -1 "$log")"
+done
 echo "all tests passed"

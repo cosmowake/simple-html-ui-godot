@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<style>
+  body { margin: 0; font: 16px sans-serif; color: #fff; }
+  button { position: absolute; width: 80px; height: 30px; padding: 0; border: 0; background: #008000; color: #fff; }
+  button:focus { background: #ff0; }
+  button:focus-visible { outline: 3px solid #f0f; }
+  input[type=text], textarea { position: absolute; padding: 4px; border: 0; background: #224; color: #fff; font: 16px sans-serif; }
+  #list { position: absolute; left: 10px; top: 190px; width: 120px; height: 60px; overflow: scroll; scrollbar-color: #0ff transparent; }
+  #list button { position: static; display: block; width: 100px; }
+</style>
+<button id="a" style="left:10px; top:10px">A</button>
+<button id="b" style="left:110px; top:10px">B</button>
+<button id="c" style="left:210px; top:10px">C</button>
+<button id="d" style="left:10px; top:60px">D</button>
+<button id="off" style="left:110px; top:60px" disabled>off</button>
+<button id="hidden" style="left:110px; top:60px; display:none">hidden</button>
+<button id="invisible" style="left:110px; top:60px; visibility:hidden">invisible</button>
+<button id="inert" style="left:310px; top:60px" tabindex="-1">inert</button>
+<div inert><button id="covered" style="left:310px; top:60px; z-index:-1">covered</button></div>
+<button id="f" style="left:210px; top:60px">F</button>
+<input id="name" type="text" maxlength="8" style="left:10px; top:110px; width:172px; height:22px">
+<textarea id="note" style="left:210px; top:110px; width:172px; height:60px"></textarea>
+<input id="check" type="checkbox" style="position:absolute; left:10px; top:155px; margin:0; width:16px; height:16px">
+<div id="list">
+  <button id="i1">1</button><button id="i2">2</button><button id="i3">3</button><button id="i4">4</button><button id="i5">5</button>
+</div>
+<div id="hand" style="position:absolute; left:310px; top:10px; width:80px; height:30px; background:#333; cursor:pointer">text to drag</div>
