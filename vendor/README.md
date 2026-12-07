@@ -1,0 +1,11 @@
+# vendor
+
+`blitz-dom` is [blitz-dom](https://crates.io/crates/blitz-dom) 0.3.0-beta.6 (MIT or Apache-2.0) with a few changes, all
+marked `HUDML`:
+
+- `src/node/node.rs`: parts of a list that are scrolled out of sight do not catch clicks;
+- `src/document.rs`: scrolling a box does not move its own rectangle;
+- `src/stylo/dom.rs`: `:focus-visible` works.
+
+When Blitz is updated: check which of these it still needs. If none, remove this folder and `[patch.crates-io]` in
+`Cargo.toml`.
