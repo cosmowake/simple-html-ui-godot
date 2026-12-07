@@ -5,12 +5,13 @@ use std::sync::{Arc, Mutex};
 use blitz_dom::FontContext;
 use blitz_traits::net::{NetHandler, NetProvider, Request, Url};
 use data_url::DataUrl;
-use godot::{classes::{FileAccess, Os}, prelude::*};
+use godot::{classes::{FileAccess, FontFile, Os, ResourceLoader, Texture2D}, prelude::*};
 use parley::fontique::{Blob, Collection, CollectionOptions, GenericFamily, SourceCache};
 use percent_encoding::percent_decode_str;
 
-const BUNDLED_FONTS: [&str; 2] =
-    ["res://addons/hudml/fonts/NotoSans-Regular.ttf", "res://addons/hudml/fonts/NotoSans-Bold.ttf"];
+/// What text looks like if the page does not say. Part of the library, so that they cannot be left
+/// out of a game by mistake.
+const FONTS: [&[u8]; 2] = [include_bytes!("../fonts/NotoSans-Regular.ttf"), include_bytes!("../fonts/NotoSans-Bold.ttf")];
 
 /// `res://ui/hud.html` to `res:///ui/hud.html`. With two slashes a URL parser takes the first
 /// folder for a host name, and links like `../x.css` go wrong.
@@ -21,19 +22,39 @@ pub fn path_to_url(path: &str) -> Option<Url> {
     Some(url)
 }
 
+/// Accepts links like `res://ui/x.png` as well, which is how everybody writes them.
 pub fn url_to_path(url: &Url) -> Result<String, String> {
-    if !matches!(url.scheme(), "res" | "user") || url.host().is_some_and(|h| !h.to_string().is_empty()) {
+    if !matches!(url.scheme(), "res" | "user") {
         return Err("only res:// and user:// files can be loaded".into());
     }
-    let path = percent_decode_str(url.path()).decode_utf8().map_err(|e| e.to_string())?;
+    let path = format!("{}{}", url.host_str().unwrap_or_default(), url.path());
+    let path = percent_decode_str(&path).decode_utf8().map_err(|e| e.to_string())?;
     Ok(format!("{}://{}", url.scheme(), path.trim_start_matches('/')))
 }
 
 pub fn read(path: &str) -> Result<Vec<u8>, String> {
-    if !FileAccess::file_exists(path) {
-        return Err("file not found".into());
+    if FileAccess::file_exists(path) {
+        return Ok(FileAccess::get_file_as_bytes(path).to_vec());
     }
-    Ok(FileAccess::get_file_as_bytes(path).to_vec())
+    // In an exported game, images and fonts that no page names are there only as Godot's resources.
+    read_resource(path).ok_or("file not found".into())
+}
+
+fn read_resource(path: &str) -> Option<Vec<u8>> {
+    if !ResourceLoader::singleton().exists(path) {
+        return None;
+    }
+    let resource = try_load::<Resource>(path).ok()?;
+    match resource.try_cast::<Texture2D>() {
+        Ok(texture) => {
+            let mut image = texture.get_image()?;
+            if image.is_compressed() {
+                image.decompress();
+            }
+            Some(image.save_png_to_buffer().to_vec())
+        }
+        Err(resource) => Some(resource.try_cast::<FontFile>().ok()?.get_data().to_vec()),
+    }
 }
 
 fn fetch(url: &Url) -> Result<Vec<u8>, String> {
@@ -95,16 +116,11 @@ pub fn font_context() -> FontContext {
         collection: Collection::new(CollectionOptions { shared: false, system_fonts: false }),
     };
     let mut families = vec![];
-    for path in BUNDLED_FONTS {
-        match read(path) {
-            Ok(bytes) => {
-                for (id, _) in ctx.collection.register_fonts(Blob::new(Arc::new(bytes) as _), None) {
-                    if !families.contains(&id) {
-                        families.push(id);
-                    }
-                }
+    for font in FONTS {
+        for (id, _) in ctx.collection.register_fonts(Blob::new(Arc::new(font) as _), None) {
+            if !families.contains(&id) {
+                families.push(id);
             }
-            Err(e) => godot_error!("HtmlPanel: cannot load the font {path}: {e}"),
         }
     }
     for generic in [GenericFamily::SansSerif, GenericFamily::Serif, GenericFamily::Monospace, GenericFamily::SystemUi] {

@@ -24,6 +24,10 @@ impl DocumentUrl {
         {
             return self.base_url.join(&path).ok();
         }
+        // HUDML: in Godot's `res://ui/x.css`, `ui` is a folder, not a host.
+        if let Some((scheme @ ("res" | "user"), path)) = raw.split_once("://") {
+            return Url::parse(&format!("{scheme}:///{}", path.trim_start_matches('/'))).ok();
+        }
         self.base_url.join(raw).ok()
     }
 

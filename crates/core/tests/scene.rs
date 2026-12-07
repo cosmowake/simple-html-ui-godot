@@ -348,7 +348,7 @@ fn shadow_is_clipped() {
 /// Labels are usually exactly as wide as their box.
 #[test]
 fn text_that_fits_its_box_needs_no_hardware_clip() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/addons/hudml/fonts/NotoSans-Regular.ttf");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../gdext/fonts/NotoSans-Regular.ttf");
     let font = FontData::new(Blob::new(Arc::new(std::fs::read(path).unwrap())), 0);
     // Blitz rounds boxes to whole pixels: up to one missing pixel is not a reason to clip.
     const ONE: u32 = 20; // the digit 1, 5.72 px wide at 10 px
@@ -653,7 +653,7 @@ fn pixelated_picture_is_not_smoothed() {
 /// The letter H, 100 px tall font: stems at x 10..19 and 55..64, from y -71 to 0.
 fn letter(s: &mut SceneBuilder, transform: Affine) {
     static FONT: LazyLock<FontData> = LazyLock::new(|| {
-        FontData::new(Blob::new(Arc::new(include_bytes!("../../../demo/addons/hudml/fonts/NotoSans-Regular.ttf"))), 0)
+        FontData::new(Blob::new(Arc::new(include_bytes!("../../gdext/fonts/NotoSans-Regular.ttf"))), 0)
     });
     let id = FontRef::new(FONT.data.data()).unwrap().charmap().map('H').unwrap().to_u32();
     let glyphs = [Glyph { id, x: 0., y: 0. }].into_iter();

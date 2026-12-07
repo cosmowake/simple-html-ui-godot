@@ -11,7 +11,7 @@ var bytes: PackedByteArray
 func _initialize() -> void:
 	ts = TextServerManager.get_primary_interface()
 	print("text server: ", ts.get_name())
-	bytes = FileAccess.get_file_as_bytes("res://addons/hudml/fonts/NotoSans-Regular.ttf")
+	bytes = FileAccess.get_file_as_bytes("res://tests/fonts/NotoSans-Regular.ttf")
 	var runs: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/glyphs.json"))
 	var out := ProjectSettings.globalize_path("res://").path_join("../tests/glyphs").simplify_path()
 	for scale: float in [1.0, 2.0]:

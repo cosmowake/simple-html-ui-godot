@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://h66kautxxytr"
-path="res://.godot/imported/NotoSans-Regular.ttf-c502869388dc0118bc9fb5d112d32799.fontdata"
+uid="uid://6temc6ntv5l"
+path="res://.godot/imported/NotoSans-Bold.ttf-69a5de1eed542632a0fdb914341faa74.fontdata"
 
 [deps]
 
-source_file="res://addons/hudml/fonts/NotoSans-Regular.ttf"
-dest_files=["res://.godot/imported/NotoSans-Regular.ttf-c502869388dc0118bc9fb5d112d32799.fontdata"]
+source_file="res://tests/fonts/NotoSans-Bold.ttf"
+dest_files=["res://.godot/imported/NotoSans-Bold.ttf-69a5de1eed542632a0fdb914341faa74.fontdata"]
 
 [params]
 

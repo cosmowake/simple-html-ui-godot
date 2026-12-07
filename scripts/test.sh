@@ -30,4 +30,5 @@ for test in hud_scene_test menu_scene_test; do
   godot --script "res://tests/$test.gd"
   echo "$test: $(tail -1 "$log")"
 done
+scripts/export_test.sh
 echo "all tests passed"

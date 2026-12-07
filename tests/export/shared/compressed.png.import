@@ -1,0 +1,12 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+
+[deps]
+
+source_file="res://shared/compressed.png"
+
+[params]
+
+compress/mode=2

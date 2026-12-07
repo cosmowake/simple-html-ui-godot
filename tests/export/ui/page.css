@@ -1,0 +1,4 @@
+@import "../shared/more.css";
+@font-face { font-family: "Own"; src: url("../shared/own.ttf"); }
+#linked { width: 123px; height: 10px; }
+#with { font-family: "Own"; }

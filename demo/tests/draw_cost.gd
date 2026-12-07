@@ -13,7 +13,7 @@ func _initialize() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	font = FontFile.new()
-	font.data = FileAccess.get_file_as_bytes("res://addons/hudml/fonts/NotoSans-Regular.ttf")
+	font.data = FileAccess.get_file_as_bytes("res://tests/fonts/NotoSans-Regular.ttf")
 	font.hinting = TextServer.HINTING_NONE
 	shader_mat = ShaderMaterial.new()
 	shader_mat.shader = load("res://tests/round_clip.gdshader")

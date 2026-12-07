@@ -5,7 +5,8 @@ marked `HUDML`:
 
 - `src/node/node.rs`: parts of a list that are scrolled out of sight do not catch clicks;
 - `src/document.rs`: scrolling a box does not move its own rectangle;
-- `src/stylo/dom.rs`: `:focus-visible` works.
+- `src/stylo/dom.rs`: `:focus-visible` works;
+- `src/url.rs`: links can be full Godot paths, like `res://ui/x.png`.
 
 When Blitz is updated: check which of these it still needs. If none, remove this folder and `[patch.crates-io]` in
 `Cargo.toml`.

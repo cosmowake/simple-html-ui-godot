@@ -1,4 +1,4 @@
-@font-face { font-family: "Display"; src: url("../../addons/hudml/fonts/NotoSans-Bold.ttf"); }
+@font-face { font-family: "Display"; src: url("../fonts/NotoSans-Bold.ttf"); }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { font: 16px/20px "Noto Sans"; color: #fff; }
 #box { position: absolute; left: 20px; top: 20px; width: 100px; height: 50px; background: #ff0000; }
