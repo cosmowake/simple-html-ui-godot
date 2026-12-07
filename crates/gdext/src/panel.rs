@@ -157,6 +157,7 @@ impl HtmlPanel {
         let ms = |d: Duration| d.as_secs_f32() * 1e3;
         self.timings = Vector3::new(ms(resolved - start), ms(painted - resolved), ms(painted.elapsed()));
         self.follow_focus();
+        self.base_mut().emit_signal("drawn", &[]);
     }
 
     /// Where on the page it is, with the page scrolled.
@@ -238,6 +239,10 @@ impl HtmlPanel {
     #[signal]
     fn loaded();
 
+    /// The page has changed on the screen.
+    #[signal]
+    fn drawn();
+
     #[signal]
     fn load_failed(message: GString);
 
@@ -249,6 +254,7 @@ impl HtmlPanel {
     #[func]
     fn set_source(&mut self, path: GString) {
         self.source = path;
+        self.html = None;
         if self.base().is_inside_tree() {
             self.reload();
         }
