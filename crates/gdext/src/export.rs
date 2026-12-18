@@ -59,7 +59,7 @@ impl IEditorExportPlugin for HudmlExportPlugin {
         0
     }
 
-    fn export_begin(&mut self, _features: PackedStringArray, _is_debug: bool, _path: GString, _flags: u32) {
+    fn export_begin(&mut self, features: PackedStringArray, _is_debug: bool, _path: GString, _flags: u32) {
         let preset = self.base().get_export_preset();
         if preset.as_ref().is_some_and(|p| p.get_export_filter() == ExportFilter::EXPORT_SELECTED_SCENES) {
             godot_error!("HUDML: the game will not work, because Godot leaves all GDExtensions out of games \
@@ -82,6 +82,15 @@ impl IEditorExportPlugin for HudmlExportPlugin {
         for path in all {
             if FileAccess::file_exists(&path) && !is_excluded(&path) {
                 self.base_mut().add_file(&path, &FileAccess::get_file_as_bytes(&path), false);
+            }
+        }
+        if features.contains("web") {
+            // Games for the web have no native code: there a browser shows the pages.
+            let script = FileAccess::get_file_as_bytes("res://addons/hudml/web/hudml.js");
+            let forms = PackedByteArray::from(include_bytes!("forms.css").as_slice());
+            let [regular, bold] = files::FONTS.map(PackedByteArray::from);
+            for (name, bytes) in [("hudml.js", script), ("forms.css", forms), ("NotoSans-Regular.ttf", regular), ("NotoSans-Bold.ttf", bold)] {
+                self.base_mut().add_file(&format!("res://addons/hudml/web/{name}"), &bytes, false);
             }
         }
     }

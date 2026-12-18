@@ -46,9 +46,10 @@ scene, and choose a page in its Source property. Then read the [guide](docs/guid
 | Godot | 4.6 or newer, all three renderers |
 | Windows, Linux | x86_64 |
 | macOS | 11 or newer, Apple Silicon and Intel |
-| Android, iOS, Web | not yet |
+| Web | yes, with [some differences](docs/guide.md#on-the-web) |
+| Android, iOS | not yet |
 
-On other systems your game starts and shows no pages. `ClassDB.class_exists(&"HtmlPanelNative")` tells you if it will.
+On other systems your game starts and shows no pages.
 
 ## If it does not work
 
@@ -67,7 +68,8 @@ screen in the 3D world.
 ## Building it yourself
 
 You only need this if you want to change the plugin. Install [Rust](https://rustup.rs) and Python 3. Run
-`scripts/build.sh` and open `demo` with Godot. `GODOT=/path/to/godot scripts/test.sh` runs the tests.
+`scripts/build.sh` and open `demo` with Godot. `GODOT=/path/to/godot scripts/test.sh` runs the tests, and
+`scripts/web_test.sh` those for the web, which need Node and Chrome. Both need Godot's export templates.
 
 ## License
 

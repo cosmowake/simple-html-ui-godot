@@ -75,6 +75,38 @@ Escape или клик мимо выходит из поля. Пока игро�
 `Input.is_action_pressed` их видит. Если игра двигает героя через него, проверяйте, что
 `get_focused_element()` вернул `null`.
 
+## Ползунки и списки
+
+```html
+<input id="volume" type="range" min="0" max="100" value="70">
+<select id="graphics">
+  <option value="low">Низкая</option>
+  <option value="high" selected>Высокая</option>
+</select>
+```
+
+У обоих есть `value`, это строка. Когда игрок её меняет, приходит `input`:
+
+```gdscript
+if type == &"input" and element.id == "volume":
+    set_volume(float(detail.value))
+```
+
+На геймпаде ползунок двигают влево и вправо, список открывает A, закрывает B.
+
+```css
+input[type=range]         { width: 200px; color: orange; }  /* color красит заполненную часть */
+input[type=range]::before { height: 6px; }                  /* линия */
+input[type=range]::after  { border-radius: 2px; }           /* ручка */
+
+select       { background: #222; color: white; }  /* ::after у него — стрелка */
+select-value { font-weight: bold; }               /* что выбрано */
+select-list  { max-height: 200px; }               /* что открывается */
+option:hover, option:focus { background: orange; }
+```
+
+Ширина ручки 16 пикселей. Если у вас другая, добавьте ей `left: calc((100% - 24px) * var(--value))` со своей шириной.
+
 ## Страницы в 3D-мире
 
 Добавьте узел `HtmlWorldPanel`. Его страница лежит в `page` и работает как обычный `HtmlPanel`:
@@ -91,6 +123,18 @@ Resolution Scale. Billboard всегда поворачивает страниц
 близко надо подойти, Blocked By — сквозь что нажать нельзя. Если игра целится по-своему, вызывайте `HtmlWorldPanel.aim()`.
 
 Страница перерисовывается, только когда меняется.
+
+## В браузере
+
+Экспортируйте как обычно. В веб-играх нет нативных плагинов, поэтому страницы показывает сам браузер, слоем поверх игры.
+Godot предупредит, что у HUDML нет библиотеки «wasm32», — это не важно.
+
+Страницы и скрипты остаются теми же, но:
+
+- Страницы лежат поверх всего, что рисует Godot. Между собой — в порядке слоёв (CanvasLayer) и дерева сцены.
+- `HtmlWorldPanel` ничего не показывает, как и панель в `SubViewport` без `SubViewportContainer`.
+- Из цвета панели (`modulate`) действует только прозрачность.
+- Браузер знает больше CSS, чем HUDML на других системах. Если игра и для них, проверяйте её там.
 
 ## Правки на лету
 

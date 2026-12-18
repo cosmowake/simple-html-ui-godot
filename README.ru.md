@@ -25,10 +25,10 @@
 | Godot | 4.6 и новее, все три рендера |
 | Windows, Linux | x86_64 |
 | macOS | 11 и новее, Apple Silicon и Intel |
-| Android, iOS, Web | пока нет |
+| Web | да, с [некоторыми отличиями](docs/guide.ru.md#в-браузере) |
+| Android, iOS | пока нет |
 
-На других системах игра запустится, но страниц не покажет. Проверить можно так:
-`ClassDB.class_exists(&"HtmlPanelNative")`.
+На других системах игра запустится, но страниц не покажет.
 
 ## Если не работает
 
@@ -47,7 +47,8 @@
 ## Своя сборка
 
 Нужна, только если хотите менять сам плагин. Установите [Rust](https://rustup.rs) и Python 3, запустите
-`scripts/build.sh` и откройте `demo` в Godot. Тесты: `GODOT=/путь/к/godot scripts/test.sh`.
+`scripts/build.sh` и откройте `demo` в Godot. Тесты: `GODOT=/путь/к/godot scripts/test.sh`, для
+веба — `scripts/web_test.sh` (нужны Node и Chrome). И тем и другим нужны шаблоны экспорта Godot.
 
 ## Лицензия
 

@@ -9,6 +9,7 @@ addon=dist/stage/addons/hudml
 rm -rf dist/stage "$zip"
 mkdir -p "$addon/docs"
 cp demo/addons/hudml/*.gd demo/addons/hudml/*.uid demo/addons/hudml/icon.svg demo/addons/hudml/icon.svg.import "$addon/"
+cp -R demo/addons/hudml/web "$addon/web"
 cp packaging/hudml.gdextension LICENSE README.md README.ru.md dist/THIRD_PARTY_LICENSES.md "$addon/"
 cp docs/guide.md docs/guide.ru.md docs/css.md docs/css.ru.md "$addon/docs/"
 cp -R dist/bin "$addon/bin"

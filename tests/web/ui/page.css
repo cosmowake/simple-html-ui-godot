@@ -1,0 +1,3 @@
+@import "more.css";
+@font-face { font-family: "Own"; src: url("own.ttf"); }
+#linked { width: 123px; height: 10px; background: url(icon.png); }

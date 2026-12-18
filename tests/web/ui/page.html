@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Test</title>
+<link rel="stylesheet" href="page.css">
+<style>
+  :root { --size: 30px; font-size: 20px; }
+  body { margin: 0; background: rgb(10, 20, 30); font-size: 16px; }
+  body > * { position: absolute; }
+  #root { width: var(--size); height: 10px; }
+  #view { width: 50vw; height: 10vh; }
+  #rem { width: 2rem; height: 10px; }
+  #media { width: 10px; height: 10px; }
+  @media (max-width: 500px) { #media { width: 77px; } }
+  #corner { right: 0; bottom: 0; width: 10px; height: 10px; position: fixed; }
+</style>
+</head>
+<body>
+  <div id="root"></div><div id="view"></div><div id="rem"></div><div id="media"></div><div id="corner"></div>
+  <div id="linked"></div><div id="imported"></div>
+  <img id="img" src="icon.png">
+  <span id="own" style="top: 100px; font-family: Own">Iiiiii will</span><span id="plain" style="top: 130px">Iiiiii will</span>
+  <div id="tall" style="top: 200px; width: 10px; height: 10vh"></div>
+</body>
+</html>

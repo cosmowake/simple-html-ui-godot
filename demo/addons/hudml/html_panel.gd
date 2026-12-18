@@ -29,6 +29,7 @@ signal loaded
 signal load_failed(message: String)
 
 const _SECONDS_BETWEEN_CHECKS := 0.5
+const _WebPanel := preload("res://addons/hudml/web/web_panel.gd")
 
 ## The page to show.
 @export_file("*.html") var source := "":
@@ -68,10 +69,13 @@ var _stamps := {} # file -> when it was changed and its size
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE # the page inside gets the mouse
 	focus_mode = FOCUS_ALL
-	if not ClassDB.class_exists(&"HtmlPanelNative"):
+	if OS.has_feature("web"):
+		_native = _WebPanel.new()
+	elif ClassDB.class_exists(&"HtmlPanelNative"):
+		_native = ClassDB.instantiate(&"HtmlPanelNative")
+	else:
 		push_error("HUDML does not support this platform: %s" % OS.get_name())
 		return
-	_native = ClassDB.instantiate(&"HtmlPanelNative")
 	_native.set_anchors_preset(PRESET_FULL_RECT)
 	_native.connect(&"dom_event", _on_dom_event)
 	_native.connect(&"loaded", _on_loaded)

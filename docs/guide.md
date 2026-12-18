@@ -71,6 +71,38 @@ func _on_dom_event(type: StringName, element: HtmlElement, detail: Dictionary) -
 Escape or a click somewhere else leaves the field. While the player types, letters do not reach `_unhandled_input`, but
 `Input.is_action_pressed` does see them. If your game moves the hero with it, check that `get_focused_element()` is `null`.
 
+## Sliders and lists
+
+```html
+<input id="volume" type="range" min="0" max="100" value="70">
+<select id="graphics">
+  <option value="low">Low</option>
+  <option value="high" selected>High</option>
+</select>
+```
+
+Both have a `value`, a string, and send `input` when the player changes it:
+
+```gdscript
+if type == &"input" and element.id == "volume":
+    set_volume(float(detail.value))
+```
+
+With a gamepad, left and right move a slider; A opens a list, and B closes it.
+
+```css
+input[type=range]         { width: 200px; color: orange; }  /* the color is that of the filled part */
+input[type=range]::before { height: 6px; }                  /* the line */
+input[type=range]::after  { border-radius: 2px; }           /* the knob */
+
+select       { background: #222; color: white; }  /* with ::after, the arrow */
+select-value { font-weight: bold; }               /* what is chosen */
+select-list  { max-height: 200px; }               /* what opens */
+option:hover, option:focus { background: orange; }
+```
+
+The knob is 16 pixels wide. If yours is not, it also needs `left: calc((100% - 24px) * var(--value))`, with its width.
+
 ## Pages in the 3D world
 
 Add an `HtmlWorldPanel`. Its page is in `page`, and works like any `HtmlPanel`:
@@ -88,6 +120,18 @@ Distance is how near they have to be, and Blocked By is what they cannot click t
 way, call `HtmlWorldPanel.aim()`.
 
 The page is drawn again only when it changes.
+
+## On the web
+
+Export as usual. Games for the web have no native plugins: there the browser shows your pages itself, in a layer over the
+game. Godot warns that HUDML has no "wasm32" library, which does not matter.
+
+Your pages and scripts stay the same, but:
+
+- Pages are above everything that Godot draws. They cover one another in the order of canvas layers and the scene tree.
+- `HtmlWorldPanel` shows nothing, and neither does a panel in a `SubViewport` without a `SubViewportContainer`.
+- Of a panel's color (`modulate`), only the opacity counts.
+- Browsers know more CSS than HUDML does elsewhere. If your game is for other systems too, look at it there.
 
 ## Changes as you save
 
