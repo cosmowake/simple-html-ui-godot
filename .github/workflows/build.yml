@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A newer push makes the older one pointless, and there are few Macs.
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GODOT_VERSION: 4.6-stable # the oldest one that we support
 
@@ -96,7 +101,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: simple-html-ui
-      - run: gh release create "$GITHUB_REF_NAME" --draft --title "Simple HTML UI ${GITHUB_REF_NAME#v}" simple-html-ui-*.zip
+      - run: gh release create "$GITHUB_REF_NAME" --draft --title "Simple HTML UI ${GITHUB_REF_NAME#v}" --notes "$NOTES" simple-html-ui-*.zip
         env:
+          NOTES: |
+            Game UI for Godot 4 in HTML and CSS.
+
+            Download the zip with the version in its name, not the source code. Put `addons/simple_html_ui` into your project and restart the editor. Then read the [guide](https://github.com/${{ github.repository }}/blob/main/docs/guide.md).
+
+            Needs Godot 4.6 or newer. Works on Windows, Linux, macOS and the web.
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
