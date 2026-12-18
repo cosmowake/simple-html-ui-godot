@@ -2,9 +2,9 @@ use blitz_dom::{
     BaseDocument, BoundingRect, HtmlParserProvider, LocalName, NodeId, QualName, ScrollBehavior, ScrollLogicalPosition, ns,
 };
 use blitz_html::{HtmlDocument, HtmlProvider};
-use godot::{classes::Time, obj::InstanceId, prelude::*};
+use godot::{obj::InstanceId, prelude::*};
 
-use crate::{files, panel::HtmlPanel};
+use crate::{files, forms, panel::HtmlPanel};
 
 /// A link to one element of a page; games use a script around it, `HtmlElement`. Safe to keep: once the element or its page is gone, reading
 /// gives empty values and writing does nothing.
@@ -62,14 +62,23 @@ impl HtmlElement {
         panel.wake();
     }
 
+    /// There may be new sliders and so on.
+    fn look_for_forms(&self) {
+        if let Some(mut panel) = self.panel()
+            && let Some(page) = panel.bind_mut().page_mut(self.page)
+        {
+            page.has_forms = None;
+        }
+    }
+
     /// Works on an up-to-date layout.
     fn with_layout<R>(&self, f: impl FnOnce(&mut HtmlDocument) -> R) -> Option<R> {
         let mut panel = self.panel()?;
         let mut panel = panel.bind_mut();
-        let doc = panel.document_mut(self.page)?;
-        doc.get_node(self.node)?;
-        doc.resolve(Time::singleton().get_ticks_usec() as f64 / 1e6);
-        Some(f(doc))
+        let page = panel.page_mut(self.page)?;
+        page.doc.get_node(self.node)?;
+        page.resolve();
+        Some(f(&mut page.doc))
     }
 
     fn find<R>(&self, selector: &GString, f: impl FnOnce(&BaseDocument, &str) -> Result<R, ()>) -> Option<R> {
@@ -85,6 +94,12 @@ impl HtmlElement {
     fn forget_styles(&self) {
         if let Some(mut panel) = self.panel() {
             panel.bind_mut().forget_styles(self.node);
+        }
+    }
+
+    fn forget_undo(&self) {
+        if let Some(mut panel) = self.panel() {
+            panel.bind_mut().input.forget_undo(self.node);
         }
     }
 
@@ -159,6 +174,12 @@ impl HtmlElement {
             if name == "style" {
                 self.forget_styles();
             }
+            if name == "value" {
+                self.forget_undo();
+            }
+            if name == "type" || name == "placeholder" {
+                self.look_for_forms();
+            }
             self.write(|doc| doc.mutate().set_attribute(self.node, attr_name(&name), &value));
         }
     }
@@ -224,12 +245,14 @@ impl HtmlElement {
     /// Replaces everything inside the element.
     #[func]
     fn set_inner_html(&self, html: GString) {
+        self.look_for_forms();
         self.write(|doc| doc.mutate().set_inner_html(self.node, &html.to_string()));
     }
 
     /// Adds to what is inside the element.
     #[func]
     fn append_html(&self, html: GString) {
+        self.look_for_forms();
         self.write(|doc| HtmlProvider.parse_inner_html(&mut doc.mutate(), self.node, &html.to_string()));
     }
 
@@ -281,10 +304,16 @@ impl HtmlElement {
         Some(self.link(found))
     }
 
-    /// What is in a text field.
+    /// What is in a text field, or has been chosen.
     #[func]
     fn get_value(&self) -> GString {
         let value = self.with_layout(|doc| {
+            if let Some(range) = forms::range(doc, self.node) {
+                return Some(range.value.to_string());
+            }
+            if forms::tag(doc, self.node) == "select" {
+                return forms::chosen(doc, self.node).map(|option| forms::option_value(doc, option));
+            }
             let node = doc.get_node(self.node)?;
             let field = node.element_data()?.text_input_data();
             Some(field.map_or_else(|| node.attr(LocalName::from("value")).unwrap_or_default().to_owned(), |f| f.editor.text().to_string()))
@@ -295,7 +324,13 @@ impl HtmlElement {
     #[func]
     fn set_value(&self, value: GString) {
         self.with_layout(|_| ()); // makes the field, if it is new
-        self.write(|doc| doc.mutate().set_attribute(self.node, attr_name("value"), &value.to_string()));
+        let value = value.to_string();
+        if self.get_tag() == "select" {
+            self.write(|doc| forms::choose_value(doc, self.node, &value));
+        } else {
+            self.forget_undo();
+            self.write(|doc| doc.mutate().set_attribute(self.node, attr_name("value"), &value));
+        }
     }
 
     /// Whether a checkbox or radio button is on.

@@ -11,7 +11,7 @@ pub enum Direction {
     Down,
 }
 
-fn outward(doc: &BaseDocument, node: NodeId) -> impl Iterator<Item = NodeId> {
+pub fn outward(doc: &BaseDocument, node: NodeId) -> impl Iterator<Item = NodeId> {
     std::iter::successors(Some(node), |&n| doc.get_node(n)?.parent)
 }
 
@@ -22,11 +22,11 @@ fn has_attr(doc: &BaseDocument, node: NodeId, name: &str) -> bool {
 /// Whether it is something like a button that is switched off.
 pub fn is_disabled(doc: &BaseDocument, node: NodeId) -> bool {
     let tag = doc.get_node(node).and_then(|n| n.element_data()).map(|e| &*e.name.local);
-    matches!(tag, Some("button" | "input" | "select" | "textarea")) && has_attr(doc, node, "disabled")
+    matches!(tag, Some("button" | "input" | "option" | "select" | "textarea")) && has_attr(doc, node, "disabled")
 }
 
 /// False if nobody can see it, even after scrolling.
-fn is_shown(doc: &BaseDocument, node: NodeId) -> bool {
+pub fn is_shown(doc: &BaseDocument, node: NodeId) -> bool {
     let visible = doc
         .get_node(node)
         .and_then(|n| n.primary_styles().map(|s| s.clone_visibility() == visibility::T::Visible));

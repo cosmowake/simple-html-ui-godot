@@ -11,7 +11,7 @@ use percent_encoding::percent_decode_str;
 
 /// What text looks like if the page does not say. Part of the library, so that they cannot be left
 /// out of a game by mistake.
-const FONTS: [&[u8]; 2] = [include_bytes!("../fonts/NotoSans-Regular.ttf"), include_bytes!("../fonts/NotoSans-Bold.ttf")];
+pub const FONTS: [&[u8]; 2] = [include_bytes!("../fonts/NotoSans-Regular.ttf"), include_bytes!("../fonts/NotoSans-Bold.ttf")];
 
 /// `res://ui/hud.html` to `res:///ui/hud.html`. With two slashes a URL parser takes the first
 /// folder for a host name, and links like `../x.css` go wrong.
@@ -109,6 +109,9 @@ pub fn warn_about_css(css: &str, path: &str, before: u32) {
     }
 }
 
+/// Of dots.
+const PASSWORD_FONT: &[u8] = include_bytes!("../fonts/password.ttf");
+
 /// Only fonts that ship with the game, so that pages look the same on every machine.
 pub fn font_context() -> FontContext {
     let mut ctx = FontContext {
@@ -123,6 +126,7 @@ pub fn font_context() -> FontContext {
             }
         }
     }
+    ctx.collection.register_fonts(Blob::new(Arc::new(PASSWORD_FONT) as _), None);
     for generic in [GenericFamily::SansSerif, GenericFamily::Serif, GenericFamily::Monospace, GenericFamily::SystemUi] {
         ctx.collection.append_generic_families(generic, families.iter().copied());
     }

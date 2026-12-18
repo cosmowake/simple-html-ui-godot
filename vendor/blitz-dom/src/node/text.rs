@@ -37,6 +37,8 @@ pub struct TextLayout {
     /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
     /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
     pub content_box_subpixel_offset: taffy::Point<f32>,
+    /// HUDML: the layout with an ellipsis, if it needs one, and the width that this is for.
+    pub(crate) shortened: Option<(f32, Option<parley::layout::Layout<TextBrush>>)>,
 }
 
 impl TextLayout {

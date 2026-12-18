@@ -19,7 +19,7 @@
 | Жирность, курсив, подчёркивание, `letter-spacing`, `text-transform` | работает |
 | Шрифты с плавной жирностью (variable) | работает |
 | `text-shadow`, в том числе с размытием | работает |
-| `text-overflow: ellipsis` | нет, текст просто обрезается |
+| `text-overflow: ellipsis` | работает для одной строки текста в блоке, без картинок внутри и без flex и grid |
 | Фон у строчного элемента | цвет есть, но без `padding` и `border-radius`; поможет `display: inline-block` |
 | `filter`, `backdrop-filter`, маски, `background-clip: text` | нет |
 | `transition` | работает |
@@ -33,9 +33,10 @@
 |---|---|
 | `input type="text"`, `textarea`, `maxlength` | работает |
 | `input type="checkbox"` | работает; цвет галочки задаёт `color`, а не `accent-color` |
-| `placeholder` | нет |
-| `input type="password"` | текст не скрывается |
-| `select`, `input type="range"` | нет |
-| Отмена набора (Ctrl+Z) | нет |
+| `placeholder` | работает; цвет задаёт `::before`, а не `::placeholder` |
+| `input type="password"` | работает |
+| `input type="range"` | работает; [как оформить](guide.ru.md#ползунки-и-списки) |
+| `select` | работает, но без `multiple`; [как оформить](guide.ru.md#ползунки-и-списки) |
+| Отмена набора (Ctrl+Z) | работает |
 
 Строки текста могут стоять на пиксель выше, чем в браузере.

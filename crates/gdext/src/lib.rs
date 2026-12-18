@@ -5,6 +5,7 @@ mod emitter;
 mod export;
 mod files;
 mod focus;
+mod forms;
 mod input;
 mod keys;
 mod panel;

@@ -43,7 +43,7 @@ fn properties_for_other_browsers_are_fine() {
 
 #[test]
 fn property_that_has_no_effect_is_found() {
-    let found = problems("/* filter: none */\na { color: red;\n  text-overflow: ellipsis; }\nb{filter:blur(2px)}\n.filter:hover { color: red }");
+    let found = problems("/* filter: none */\na { color: red;\n  mask-image: none; }\nb{filter:blur(2px)}\n.filter:hover { color: red }");
     assert_eq!(found.iter().map(|p| p.line).collect::<Vec<_>>(), [3, 4], "{found:?}");
-    assert!(found[0].message.contains("text-overflow"));
+    assert!(found[0].message.contains("mask-image"));
 }

@@ -97,4 +97,39 @@ func _run() -> bool:
 	_pixel(await _shot(), "load_html replaces the page", Vector2i(150, 100), Color.MAGENTA)
 	_check("elements of the old page are dead, not crashing", label.text == "")
 	_check("missing file is reported", not panel.load_file("res://tests/pages/missing.html"))
+	await _test_ellipsis()
 	return true
+
+func _test_ellipsis() -> void:
+	panel.size = Vector2(400, 300)
+	panel.load_html("""<style>body { margin: 0; font: 20px/30px sans-serif; color: #fff } div { width: 100px; height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } span { color: #f00 }</style>
+		<div id="long">HHHHHHHHHHHHHHHH</div><div id="short">HHHH</div><div id="span">H<span>HHHHHHHHHHHHHH</span></div><div id="tiny" style="width: 5px">HHHH</div><div id="clip" style="text-overflow: clip">HHHHHHHHHHHHHHHH</div>""")
+	await _frames(5)
+	var img := await _shot()
+	# The dots are low: above them, at the end of the line, there is nothing.
+	_check("long text ends in dots", _ink(img, Rect2i(86, 0, 14, 16)) == 0 and _ink(img, Rect2i(80, 16, 20, 10)) > 5,
+		"%d %d" % [_ink(img, Rect2i(86, 0, 14, 16)), _ink(img, Rect2i(80, 16, 20, 10))])
+	_check("as much as fits is there", _ink(img, Rect2i(50, 0, 25, 16)) > 30)
+	_check("but not if it is turned off", _ink(img, Rect2i(86, 120, 14, 16)) > 10)
+	var short_ink := _ink(img, Rect2i(0, 30, 100, 30))
+	panel.query("#short").set_style("text-overflow", "clip")
+	await _frames(3)
+	_check("short text has no dots", _ink(await _shot(), Rect2i(0, 30, 100, 30)) == short_ink)
+	var reds := 0
+	var greens := 0
+	for x in range(20, 100):
+		for y in range(60, 90):
+			reds += int(img.get_pixel(x, y).r > 0.5 and img.get_pixel(x, y).g < 0.2)
+			greens += int(img.get_pixel(x, y).g > 0.5 and x < 75)
+	_check("parts keep their color", reds > 100 and greens == 0, "%d %d" % [reds, greens])
+	var long: Variant = panel.query("#long")
+	long.text = "H"
+	await _frames(3)
+	_check("the dots go away", _ink(await _shot(), Rect2i(30, 0, 70, 30)) == 0)
+	long.text = "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+	await _frames(3)
+	_check("and come back", _ink(await _shot(), Rect2i(90, 0, 10, 14)) == 0 and _ink(await _shot(), Rect2i(10, 0, 60, 16)) > 30)
+	long.set_style("width", "200px")
+	await _frames(3)
+	_check("more room, more text", _ink(await _shot(), Rect2i(100, 0, 70, 16)) > 30)
+	_check("and the text is all there", long.text.length() == 35)

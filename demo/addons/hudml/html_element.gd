@@ -16,7 +16,7 @@ var text: String:
 	get: return _native.get_text()
 	set(value): _native.set_text(value)
 
-## What is in a text field.
+## What is in a text field, or has been chosen with a slider or a list.
 var value: String:
 	get: return _native.get_value()
 	set(value): _native.set_value(value)

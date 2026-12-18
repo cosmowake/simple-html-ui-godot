@@ -12,8 +12,8 @@ use style::{
 };
 
 /// These are read without complaint, but nothing draws them.
-const NO_EFFECT: [&str; 7] =
-    ["backdrop-filter", "filter", "mask", "mask-image", "mix-blend-mode", "outline-offset", "text-overflow"];
+const NO_EFFECT: [&str; 6] =
+    ["backdrop-filter", "filter", "mask", "mask-image", "mix-blend-mode", "outline-offset"];
 
 #[derive(Debug)]
 pub struct Problem {

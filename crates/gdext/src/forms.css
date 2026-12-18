@@ -1,0 +1,28 @@
+/* What form controls look like if the page does not say. */
+
+/* A slider. --value goes from 0 to 1. */
+input[type=range] { position: relative; display: inline-block; box-sizing: border-box; width: 160px; height: 20px; padding: 0; border: 0; background: none; color: #4d90fe; vertical-align: middle; }
+input[type=range][disabled] { opacity: .4; }
+/* its line */
+input[type=range]::before { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: linear-gradient(90deg, currentcolor calc(var(--value) * 100%), rgba(128, 128, 128, .5) calc(var(--value) * 100%)); }
+/* its knob */
+input[type=range]::after { content: ""; position: absolute; left: calc((100% - 16px) * var(--value)); top: calc(50% - 8px); width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+
+/* A list to choose from: <select><select-value>Chosen</select-value><select-list><option>... */
+select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid #767676; border-radius: 4px; background: #fff; color: #000; vertical-align: middle; }
+select[disabled] { opacity: .4; }
+/* its arrow */
+select::after { content: ""; border: 5px solid transparent; border-top-color: currentcolor; border-bottom-width: 0; }
+select-value { white-space: nowrap; overflow: hidden; }
+select-list { display: none; position: fixed; z-index: 2147483647; box-sizing: border-box; max-height: 300px; overflow-y: scroll; border: 1px solid #767676; border-radius: 4px; background-color: #fff; background-color: inherit; }
+select[open] > select-list { display: block; }
+select-list option, select-list optgroup { display: block; padding: 4px 8px; white-space: nowrap; }
+select-list optgroup::before { content: attr(label); font-weight: bold; }
+select-list option[disabled] { opacity: .4; }
+select-list option:hover, select-list option:focus { background: #4d90fe; color: #fff; outline: none; }
+
+/* The color of hints in empty fields. */
+input[placeholder]::before, textarea[placeholder]::before { content: ""; color: color-mix(in srgb, currentcolor 55%, transparent); }
+
+/* A font that consists of dots. */
+input[type=password] { font-family: hudml-password !important; }

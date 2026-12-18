@@ -24,7 +24,7 @@ func _on_dom_event(type: StringName, element: HtmlElement, detail: Dictionary) -
 			match button.id:
 				"start":
 					var hard := "hard" if menu.query("#hard").checked else "normal"
-					menu.set_data({"status": "%s, %s mode" % [menu.query("#name").value, hard]})
+					menu.set_data({"status": "%s, %s mode" % [menu.query("#name").value if menu.query("#name").value else "Wanderer", hard]})
 				"quit":
 					get_tree().quit()
 				_:

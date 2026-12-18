@@ -19,7 +19,7 @@ Compared with Chrome, unless it says otherwise.
 | Bold, italic, underline, `letter-spacing`, `text-transform` | works |
 | Variable fonts | works |
 | `text-shadow`, also blurred | works |
-| `text-overflow: ellipsis` | no, the text is just cut off |
+| `text-overflow: ellipsis` | works for one line of text in a block, without pictures in it and without flex or grid |
 | Background of an inline element | color only, without `padding` and `border-radius`; use `display: inline-block` |
 | `filter`, `backdrop-filter`, masks, `background-clip: text` | no |
 | `transition` | works |
@@ -33,9 +33,10 @@ Compared with Chrome, unless it says otherwise.
 |---|---|
 | `input type="text"`, `textarea`, `maxlength` | works |
 | `input type="checkbox"` | works; its color is `color`, not `accent-color` |
-| `placeholder` | no |
-| `input type="password"` | does not hide the text |
-| `select`, `input type="range"` | no |
-| Undo (Ctrl+Z) | no |
+| `placeholder` | works; its color is that of `::before`, not `::placeholder` |
+| `input type="password"` | works |
+| `input type="range"` | works; [how to style it](guide.md#sliders-and-lists) |
+| `select` | works, but not with `multiple`; [how to style it](guide.md#sliders-and-lists) |
+| Undo (Ctrl+Z) | works |
 
 Lines of text can be a pixel higher than in a browser.

@@ -18,14 +18,15 @@ use godot::{
 use hudml_core::SceneBuilder;
 use keyboard_types::Modifiers;
 
-use crate::{element::HtmlElement, emitter::Emitter, files, focus, input::InputState, keys, shell::Shell};
+use crate::{element::HtmlElement, emitter::Emitter, files, focus, forms, input::InputState, keys, shell::Shell};
 
 /// What is different from a browser: dragging is not for selecting text, and everything shows
 /// when it has the focus.
 static GAME_CSS: LazyLock<UserAgentStylesheet> = LazyLock::new(|| {
-    UserAgentStylesheet::parse(
+    UserAgentStylesheet::parse(concat!(
         "* { user-select: none } [inert] { pointer-events: none } :focus-visible { outline: 2px solid #4d90fe }",
-    )
+        include_str!("forms.css"),
+    ))
 });
 
 /// Events that GDScript hears about. Pointer movement is left out: there is too much of it.
@@ -42,6 +43,23 @@ pub struct Page {
     files: Arc<Mutex<Vec<String>>>,
     /// Set from GDScript, to notice when nothing would change.
     styles: HashMap<(NodeId, String), String>,
+    /// Whether it has anything that `forms` looks after. None if it has to be found out.
+    pub has_forms: Option<bool>,
+}
+
+impl Page {
+    /// Brings the layout up to date.
+    pub fn resolve(&mut self) {
+        if *self.has_forms.get_or_insert_with(|| forms::has_any(&self.doc)) {
+            let styles = &mut self.styles;
+            forms::update(&mut self.doc, |node, value| styles.insert((node, "--value".into()), value.into()).as_deref() != Some(value));
+        }
+        self.doc.resolve(now());
+    }
+}
+
+pub fn now() -> f64 {
+    Time::singleton().get_ticks_usec() as f64 / 1e6
 }
 
 /// Shows an HTML page. Games use the class `HtmlPanel`, a script around this one: there are
@@ -73,7 +91,11 @@ impl HtmlPanel {
     }
 
     pub fn document_mut(&mut self, id: usize) -> Option<&mut HtmlDocument> {
-        self.page.as_mut().map(|p| &mut p.doc).filter(|d| d.id() == id)
+        self.page_mut(id).map(|p| &mut p.doc)
+    }
+
+    pub fn page_mut(&mut self, id: usize) -> Option<&mut Page> {
+        self.page.as_mut().filter(|p| p.doc.id() == id)
     }
 
     /// False if the element has this style already. Only knows what was set through here.
@@ -130,7 +152,7 @@ impl HtmlPanel {
                 files::warn_about_css(&css, path, start as u32);
             }
         }
-        self.page = Some(Page { doc, scene: SceneBuilder::new(), viewport, files, styles: HashMap::new() });
+        self.page = Some(Page { doc, scene: SceneBuilder::new(), viewport, files, styles: HashMap::new(), has_forms: None });
         self.input.page_changed();
         self.follow_focus();
         self.wake();
@@ -142,16 +164,19 @@ impl HtmlPanel {
         if self.emitter.is_none() {
             self.emitter = Emitter::new(self.base().get_canvas_item());
         }
-        let (Some(page), Some(emitter)) = (&mut self.page, &mut self.emitter) else { return };
+        let Some(page) = &mut self.page else { return };
         let (w, h, scale) = viewport;
         if page.viewport != viewport {
             page.viewport = viewport;
             page.doc.set_viewport(Viewport::new(w, h, scale, ColorScheme::Dark));
         }
         let start = Instant::now();
-        page.doc.resolve(Time::singleton().get_ticks_usec() as f64 / 1e6);
+        page.resolve();
+        self.place_list();
+        let (Some(page), Some(emitter)) = (&mut self.page, &mut self.emitter) else { return };
         let resolved = Instant::now();
-        blitz_paint::paint_scene(&mut page.scene, &mut page.doc, scale.into(), w, h, 0, 0);
+        let scene = &mut page.scene;
+        forms::with_stand_ins(&mut page.doc, page.has_forms != Some(false), |doc| blitz_paint::paint_scene(scene, doc, scale.into(), w, h, 0, 0));
         let painted = Instant::now();
         emitter.draw(&page.scene.take(), scale);
         let ms = |d: Duration| d.as_secs_f32() * 1e3;
@@ -434,7 +459,7 @@ impl IControl for HtmlPanel {
         Rect2::new(Vector2::ZERO, self.base().get_size()).contains_point(point) && self.is_on_page(point)
     }
 
-    /// Only called while there is a text field in use.
+    /// Only called while there is a text field in use, or a list open.
     fn input(&mut self, event: Gd<InputEvent>) {
         self.click_anywhere(event);
     }
@@ -448,7 +473,7 @@ impl IControl for HtmlPanel {
         let mods = keys::modifiers(&mouse.clone().upcast());
         let Ok(click) = mouse.clone().try_cast::<InputEventMouseButton>() else {
             let event = self.pointer(BlitzPointerId::MOUSE, position, MouseEventButton::Main, buttons(&mouse), mods);
-            self.send(UiEvent::PointerMove(event));
+            self.pointer_moved(event);
             return;
         };
         let button = match click.get_button_index() {
@@ -471,6 +496,6 @@ impl IControl for HtmlPanel {
             }
         };
         let event = self.pointer(BlitzPointerId::MOUSE, position, button, buttons(&mouse), mods);
-        if click.is_pressed() { self.press(event) } else { self.send(UiEvent::PointerUp(event)) }
+        if click.is_pressed() { self.press(event) } else { self.release(event) }
     }
 }

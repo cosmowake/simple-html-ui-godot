@@ -14,11 +14,18 @@
   button:active { background: #1a2027; }
   button:focus-visible { outline: none; border-color: #e0a84a; background: #3d3526; }
   button:disabled { opacity: .4; cursor: not-allowed; }
-  label { display: flex; align-items: center; gap: 10px; margin: 16px 0; cursor: pointer; }
+  label { display: flex; justify-content: space-between; align-items: center; margin: 16px 0; cursor: pointer; }
   input[type=text] { width: 100%; padding: 10px 12px; border: 1px solid #3a4450; border-radius: 8px; background: #0c0f13; color: #fff; font: 18px "Noto Sans"; caret-color: #e0a84a; }
   input[type=text]:focus { outline: none; border-color: #e0a84a; }
   input[type=checkbox] { width: 20px; height: 20px; margin: 0; color: #a87820; }
   input[type=checkbox]:focus-visible { outline: 2px solid #e0a84a; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  input[type=range] { width: 200px; color: #e0a84a; }
+  select { width: 200px; padding: 8px 12px; border-color: #3a4450; border-radius: 8px; background: #232b34; color: inherit; font: inherit; }
+  select:focus-visible, input[type=range]:focus-visible { outline: 2px solid #e0a84a; }
+  select-list { border-color: #3a4450; border-radius: 8px; }
+  option { padding: 8px 12px; }
+  option:hover, option:focus { background: #3d3526; }
   #saves { height: 150px; padding-right: 16px; overflow-y: scroll; scrollbar-color: #e0a84a transparent; }
   #saves button { margin-bottom: 8px; }
   #status { grid-column: 1 / -1; height: 22px; color: #8d97a3; }
@@ -34,8 +41,10 @@
   </nav>
   <section>
     <h2>Name</h2>
-    <input id="name" type="text" maxlength="16" value="Wanderer">
-    <label><input id="hard" type="checkbox"> Hard mode</label>
+    <input id="name" type="text" maxlength="16" placeholder="Wanderer">
+    <label>Hard mode <input id="hard" type="checkbox"></label>
+    <div class="row"><span>Volume</span><input id="volume" type="range" value="70"></div>
+    <div class="row"><span>Graphics</span><select id="graphics"><option>Low</option><option selected>Medium</option><option>High</option></select></div>
     <h2>Saves</h2>
     <div id="saves"></div>
   </section>
