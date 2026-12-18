@@ -1,9 +1,9 @@
-// Shows HUDML pages on the web. Here the browser itself does it, in a layer over the game: every panel
+// Shows Simple HTML UI pages on the web. Here the browser itself does it, in a layer over the game: every panel
 // is an element with a shadow tree, so that the styles of pages do not get mixed up. web_panel.gd is the
 // other half of this.
 (() => {
 'use strict'
-if (window.hudml) return
+if (window.simpleHtmlUi) return
 
 const canvas = document.getElementById('canvas') ?? document.querySelector('canvas')
 
@@ -11,7 +11,7 @@ const canvas = document.getElementById('canvas') ?? document.querySelector('canv
 
 const overlay = document.createElement('div')
 const stage = document.createElement('div') // what is in it is measured in the pixels of the canvas
-overlay.id = 'hudml'
+overlay.id = 'simple-html-ui'
 overlay.style.cssText = 'all: initial; position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; z-index: 2147483647'
 stage.style.cssText = 'all: initial; position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0'
 overlay.append(stage)
@@ -91,11 +91,11 @@ function resolve(link, base) {
   const [, scheme, folder] = full ? [null, full[1], ''] : base.match(/^(res|user):\/\/\/?(.*)$/) ?? [null, 'res', '']
   let url
   try {
-    url = new URL(full ? full[2] : link, 'http://hudml/' + folder)
+    url = new URL(full ? full[2] : link, 'http://shui/' + folder)
   } catch {
     return null
   }
-  return url.origin === 'http://hudml' ? `${scheme}://${decodeURIComponent(url.pathname.slice(1))}` : null
+  return url.origin === 'http://shui' ? `${scheme}://${decodeURIComponent(url.pathname.slice(1))}` : null
 }
 
 const TYPES = { svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
@@ -134,13 +134,13 @@ const unquote = text => text.trim().replace(/^(['"])([\s\S]*)\1$/, '$2')
 function cssValue(name, value, base) {
   value = value.replace(new RegExp(`url\\(\\s*(${STRING.source}|[^)"']*)\\s*\\)`, 'gi'), (_, link) => `url("${urlOf(unquote(link), base)}")`)
   if (/^font(-family)?$/i.test(name.trim())) {
-    // Games look the same everywhere, so there are no other fonts than the one that comes with HUDML.
+    // Games look the same everywhere, so there are no other fonts than the one that comes with Simple HTML UI.
     value = outside(value, v => v.replace(/(^|[\s,])(sans-serif|serif|monospace|system-ui)(?=\s*(,|!|$))/gi, '$1"Noto Sans"'))
     if (!/^\s*(inherit|initial|unset|revert|revert-layer)\s*(!|$)/i.test(value)) value = value.replace(/\s*(!\s*important\s*)?$/i, ', "Noto Sans" $1')
   }
   return outside(value, v => v
     .replace(/(^|[^\w.#-])([+-]?(?:\d+\.?\d*|\.\d+))(?:[sld]?)(vw|vh|vmin|vmax)\b/gi, (_, before, n, unit) => `${before}${n}cq${unit.slice(1)}`)
-    .replace(/(^|[^\w.#-])([+-]?(?:\d+\.?\d*|\.\d+))rem\b/gi, '$1calc($2 * var(--hudml-rem))'))
+    .replace(/(^|[^\w.#-])([+-]?(?:\d+\.?\d*|\.\d+))rem\b/gi, '$1calc($2 * var(--shui-rem))'))
 }
 
 function declaration(text, base, inFontFace) {
@@ -164,11 +164,11 @@ function split(text) {
 /** Browsers do not let pages style these, so others stand in for them. */
 function selector(text) {
   text = text.split(/(\[[^\]]*\])/).map((part, i) => i % 2 ? part : part
-    .replace(/:root\b/g, 'html:not(.hudml-none)')
+    .replace(/:root\b/g, 'html:not(.shui-none)')
     .replace(/:disabled\b/g, ':is(:disabled, [disabled])')
     .replace(/:focus-visible\b/g, ':focus') // browsers do not show it after a click
-    .replace(/(^|[\s>+~,(])select(?![\w-])/g, '$1hudml-select')
-    .replace(/(^|[\s>+~,(])input(?![\w-])/g, '$1:is(input, hudml-range)')).join('')
+    .replace(/(^|[\s>+~,(])select(?![\w-])/g, '$1shui-select')
+    .replace(/(^|[\s>+~,(])input(?![\w-])/g, '$1:is(input, shui-range)')).join('')
   return split(text).flatMap(s => /::?before\s*$/.test(s) ? [s, s.replace(/::?before\s*$/, '::placeholder')] : [s]).join(',')
 }
 
@@ -179,7 +179,7 @@ function media(text) {
   text = text.replace(/\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, '(min-width: 0px)').replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, '(max-width: 0px)')
   const queries = split(text).map(q => q.replace(/^\s*(only\s+)?(screen|all)\s+and\s+/i, '').split(/\s+and\s+/i))
   if (!queries.every(q => q.every(f => PANEL_FEATURES.test(f)))) return '@media ' + text
-  return '@container hudml ' + queries.map(q => q.length > 1 ? `(${q.join(' and ')})` : q[0]).join(' or ')
+  return '@container shui ' + queries.map(q => q.length > 1 ? `(${q.join(' and ')})` : q[0]).join(' or ')
 }
 
 const fontFaces = new Set()
@@ -263,14 +263,14 @@ img { -webkit-user-drag: none; }
 option { min-height: 0; }
 `
 const HOST_CSS = `
-:host { all: initial; position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; overflow: hidden; contain: layout paint; container: hudml / size;
+:host { all: initial; position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; overflow: hidden; contain: layout paint; container: shui / size;
   pointer-events: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: inherit; color: #000; font: 16px "Noto Sans";
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 :host > * { pointer-events: none; }
-hudml-back, hudml-view { display: block; position: absolute; inset: 0; pointer-events: none; }
-hudml-view { overflow: auto; overscroll-behavior: none; scrollbar-width: none; }
-hudml-view[hudml-all], hudml-view[hudml-all] > html, hudml-view[hudml-all] > html > body { pointer-events: auto; }
-[hudml-bare] { background: none !important; }
+shui-back, shui-view { display: block; position: absolute; inset: 0; pointer-events: none; }
+shui-view { overflow: auto; overscroll-behavior: none; scrollbar-width: none; }
+shui-view[shui-all], shui-view[shui-all] > html, shui-view[shui-all] > html > body { pointer-events: auto; }
+[shui-bare] { background: none !important; }
 `
 
 // HTML
@@ -302,7 +302,7 @@ function prepare(root, base) {
     for (const { name, value } of [...element.attributes]) {
       if (/^on/i.test(name) || name === 'srcset') element.removeAttribute(name)
       else if (name === 'style') element.setAttribute('style', inlineStyle(value, base))
-      else if (name === 'autofocus') { element.removeAttribute(name); element.setAttribute('hudml-autofocus', '') }
+      else if (name === 'autofocus') { element.removeAttribute(name); element.setAttribute('shui-autofocus', '') }
       else if (isLink(element, name)) setLink(element, name, value, base)
     }
     if (element.localName === 'link') {
@@ -318,9 +318,9 @@ function prepare(root, base) {
     } else if (element.localName === 'style') {
       element.textContent = stylesheet(element.textContent, base)
     } else if (element.localName === 'select') {
-      replaceWith(element, 'hudml-select')
+      replaceWith(element, 'shui-select')
     } else if (element.localName === 'input' && element.getAttribute('type')?.toLowerCase() === 'range') {
-      replaceWith(element, 'hudml-range')
+      replaceWith(element, 'shui-range')
     }
   }
 }
@@ -404,9 +404,9 @@ class Panel {
     this.host = document.createElement('div')
     const shadow = this.host.attachShadow({ mode: 'open' })
     const style = document.createElement('style')
-    style.textContent = `@layer hudml { ${stylesheet(BASE_CSS + baseCss, 'res://')} } ${HOST_CSS}`
-    this.back = document.createElement('hudml-back')
-    this.view = document.createElement('hudml-view')
+    style.textContent = `@layer shui { ${stylesheet(BASE_CSS + baseCss, 'res://')} } ${HOST_CSS}`
+    this.back = document.createElement('shui-back')
+    this.view = document.createElement('shui-view')
     shadow.append(style, this.back, this.view)
     stage.append(this.host)
     this.listen()
@@ -440,7 +440,7 @@ class Panel {
     this.matrix = new DOMMatrix([a, b, c, d, e, f])
     Object.assign(this.host.style, { transform: this.matrix.toString(), width: width + 'px', height: height + 'px',
       opacity, visibility: shown ? '' : 'hidden' })
-    this.view.toggleAttribute('hudml-all', all)
+    this.view.toggleAttribute('shui-all', all)
     this.view.inert = !awake
     this.focusable = focusable
     if (!shown || !focusable) this.lose()
@@ -487,7 +487,7 @@ class Panel {
   }
 
   is_there(key) { return !!this.at(key) }
-  tag_of(key) { return { 'hudml-select': 'select', 'hudml-range': 'input' }[this.at(key)?.localName] ?? this.at(key)?.localName ?? '' }
+  tag_of(key) { return { 'shui-select': 'select', 'shui-range': 'input' }[this.at(key)?.localName] ?? this.at(key)?.localName ?? '' }
   text_of(key) { return this.at(key)?.textContent ?? '' }
   has_attribute_of(key, name) { return !!this.at(key)?.hasAttribute(name) }
 
@@ -565,15 +565,15 @@ class Panel {
 
   value_of(key) {
     const element = this.at(key)
-    if (element?.localName === 'hudml-range') return String(range(element).value)
-    if (element?.localName === 'hudml-select') { const option = chosen(element); return option ? optionValue(option) : '' }
+    if (element?.localName === 'shui-range') return String(range(element).value)
+    if (element?.localName === 'shui-select') { const option = chosen(element); return option ? optionValue(option) : '' }
     return String(element?.value ?? '')
   }
 
   set_value_of(key, value) {
     const element = this.at(key)
     if (!element) return
-    if (element.localName === 'hudml-select') {
+    if (element.localName === 'shui-select') {
       const option = optionsOf(element).find(o => optionValue(o) === value)
       if (option) choose(element, option)
     } else {
@@ -617,7 +617,7 @@ class Panel {
   /** False if there is nothing in that direction. */
   go(direction) {
     const slider = this.active()
-    if (slider?.localName === 'hudml-range' && (direction === 'left' || direction === 'right') && !isDisabled(slider)) {
+    if (slider?.localName === 'shui-range' && (direction === 'left' || direction === 'right') && !isDisabled(slider)) {
       const { min, max, step, value, nearest } = range(slider)
       const sign = direction === 'left' ? -1 : 1
       const to = nearest(value + sign * Math.max(step, (max - min) / 20))
@@ -678,11 +678,11 @@ class Panel {
   /** To be called when something in this element is new, or only the element itself. */
   changed(element = this.view, inside = true) {
     const at = name => inside ? [element, ...element.querySelectorAll(name)].filter(e => e.localName === name) : element.localName === name ? [element] : []
-    for (const slider of at('hudml-range')) {
+    for (const slider of at('shui-range')) {
       if (!slider.hasAttribute('tabindex')) slider.tabIndex = 0
       showRange(slider)
     }
-    for (const select of at('hudml-select')) {
+    for (const select of at('shui-select')) {
       if (!select.hasAttribute('tabindex')) select.tabIndex = 0
       setUpSelect(select)
     }
@@ -693,27 +693,27 @@ class Panel {
   showRoot() {
     const html = this.view.querySelector('html'), body = this.view.querySelector('body')
     if (!html || !body) return
-    this.host.style.setProperty('--hudml-rem', getComputedStyle(html).fontSize)
-    html.removeAttribute('hudml-bare')
-    body.removeAttribute('hudml-bare')
+    this.host.style.setProperty('--shui-rem', getComputedStyle(html).fontSize)
+    html.removeAttribute('shui-bare')
+    body.removeAttribute('shui-bare')
     const isBare = style => style.backgroundImage === 'none' && /^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor)
     const from = isBare(getComputedStyle(html)) ? body : html
     const style = getComputedStyle(from)
     for (const name of ['Color', 'Image', 'Size', 'Position', 'Repeat', 'Origin', 'Clip']) this.back.style['background' + name] = style['background' + name]
-    from.setAttribute('hudml-bare', '')
+    from.setAttribute('shui-bare', '')
   }
 
   focusables() {
     const shown = e => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0
     if (this.list) return optionsOf(this.list).filter(o => !isDisabled(o))
     const index = e => parseInt(e.getAttribute('tabindex')) || 0
-    const all = [...this.view.querySelectorAll('a[href], button, input, textarea, summary, hudml-select, hudml-range, [tabindex]')]
+    const all = [...this.view.querySelectorAll('a[href], button, input, textarea, summary, shui-select, shui-range, [tabindex]')]
       .filter(e => e.type !== 'hidden' && !isDisabled(e) && !e.closest('[inert]') && index(e) >= 0 && shown(e))
     return all.sort((a, b) => (index(a) || Infinity) - (index(b) || Infinity) || 0)
   }
 
   first(all) {
-    const wants = this.view.querySelector('[hudml-autofocus]')
+    const wants = this.view.querySelector('[shui-autofocus]')
     return all.includes(wants) ? wants : all[0]
   }
 
@@ -805,7 +805,7 @@ class Panel {
   }
 
   clicked(target) {
-    const select = target.closest('hudml-select'), option = select && target.closest('option')
+    const select = target.closest('shui-select'), option = select && target.closest('option')
     if (option) {
       const isNew = chosen(select) !== option
       choose(select, option)
@@ -841,7 +841,7 @@ class Panel {
       event.target.releasePointerCapture?.(event.pointerId) // or a finger could not leave what it has touched
       this.pressed = true
       this.pointerEvent('pointerdown', target, event)
-      const slider = target.closest('hudml-range')
+      const slider = target.closest('shui-range')
       if (slider && event.button === 0 && !isDisabled(slider)) {
         this.slider = slider
         slider.setPointerCapture(event.pointerId)
@@ -860,7 +860,7 @@ class Panel {
     for (const type of ['click', 'dblclick']) {
       on(type, (event, target) => {
         if (target.closest('a')) event.preventDefault()
-        const off = target.closest('hudml-select, hudml-range, option')
+        const off = target.closest('shui-select, shui-range, option')
         if (off && isDisabled(off)) return
         this.pointerEvent(type, target, event)
         if (type === 'click') this.clicked(target)
@@ -928,7 +928,7 @@ window.addEventListener('pointerdown', event => {
   for (const panel of api.panels) if (panel.list && !event.composedPath().includes(panel.host)) panel.closeList()
 }, true)
 
-const api = window.hudml = {
+const api = window.simpleHtmlUi = {
   panels: new Set(),
   answer: '',
 
@@ -937,7 +937,7 @@ const api = window.hudml = {
     reader = read
     baseCss = css
     for (const [file, weight] of [['NotoSans-Regular.ttf', 400], ['NotoSans-Bold.ttf', 700]]) {
-      addFont(`font-family: "Noto Sans"; font-weight: ${weight}; src: url("${urlOf('res://addons/hudml/web/' + file, 'res://')}")`)
+      addFont(`font-family: "Noto Sans"; font-weight: ${weight}; src: url("${urlOf('res://addons/simple_html_ui/web/' + file, 'res://')}")`)
     }
     fit()
     raise()

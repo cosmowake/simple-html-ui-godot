@@ -1,4 +1,4 @@
-// Tests HUDML in a game that was exported for the web: node test.mjs <folder of the game>
+// Tests Simple HTML UI in a game that was exported for the web: node test.mjs <folder of the game>
 // See scripts/web_test.sh.
 import { open, serve, sleep } from './browser.mjs'
 
@@ -33,7 +33,7 @@ const text = id => gd(q(id) + '.text')
 const value = id => gd(q(id) + '.value')
 const rect = id => gd(q(id) + '.get_rect()')
 // What an element looks like to the browser.
-const css = (id, property, pseudo) => chrome.evaluate(`getComputedStyle(hudml.find(${JSON.stringify('#' + id)}), ${JSON.stringify(pseudo ?? null)})[${JSON.stringify(property)}]`)
+const css = (id, property, pseudo) => chrome.evaluate(`getComputedStyle(simpleHtmlUi.find(${JSON.stringify('#' + id)}), ${JSON.stringify(pseudo ?? null)})[${JSON.stringify(property)}]`)
 const middle = async id => { const [x, y, w, h] = await rect(id); return at(x + w / 2, y + h / 2) }
 const hover = async id => { await chrome.move(...await middle(id)); await frames() }
 const click = async (...p) => { await chrome.move(...p); await chrome.down(...p); await chrome.up(...p); await frames(4) }
@@ -71,7 +71,7 @@ const TESTS = {
     await gd(q('img') + '.set_attr("src", "no.png")')
     check('a missing image', logged('cannot load res://ui/no.png'))
     await gd(q('img') + '.set_attr("src", "http://example.com/x.png")')
-    check('nothing from the internet', logged('http://example.com/x.png') && !(await chrome.evaluate(`hudml.find('#img').src`)).includes('example'))
+    check('nothing from the internet', logged('http://example.com/x.png') && !(await chrome.evaluate(`simpleHtmlUi.find('#img').src`)).includes('example'))
   },
 
   async fonts() {
@@ -82,7 +82,7 @@ const TESTS = {
     for (let i = 0; i < fonts.length; i++) widths.push((await rect('f' + i))[2])
     widths.push((await rect('none'))[2])
     check('always the same font', widths.every(w => w === widths[0]), widths)
-    check('the one that comes with HUDML', await chrome.evaluate(`[...document.fonts].filter(f => /Noto Sans/.test(f.family) && f.status === 'loaded').length === 2`))
+    check('the one that comes with Simple HTML UI', await chrome.evaluate(`[...document.fonts].filter(f => /Noto Sans/.test(f.family) && f.status === 'loaded').length === 2`))
     check('bold', (await rect('bold'))[2] > widths[0] + 2)
   },
 
@@ -116,7 +116,7 @@ const TESTS = {
 
   async place() {
     await load('<body style="margin:0;background:#123"><div id="a" style="width:100px;height:50px"></div>')
-    const box = () => chrome.evaluate(`(r => [r.x, r.y, r.width, r.height])(hudml.find('#a').getBoundingClientRect())`)
+    const box = () => chrome.evaluate(`(r => [r.x, r.y, r.width, r.height])(simpleHtmlUi.find('#a').getBoundingClientRect())`)
     const want = (x, y, w, h) => [...at(x, y), w * SCALE, h * SCALE]
     close('is where the panel is', await box(), want(0, 0, 100, 50))
     await gd('panel.set("position", Vector2(150, 50))')
@@ -130,21 +130,21 @@ const TESTS = {
     await gd('panel.set("position", Vector2(100, 50))')
     await gd('panel.set("modulate", Color(1, 1, 1, 0.5))')
     await frames()
-    same('fades', await chrome.evaluate(`getComputedStyle(hudml.find('#a').getRootNode().host).opacity`), '0.5')
+    same('fades', await chrome.evaluate(`getComputedStyle(simpleHtmlUi.find('#a').getRootNode().host).opacity`), '0.5')
     await gd('panel.set("modulate", Color(1, 1, 1, 1))')
     await gd('set("visible", false)')
     await frames()
-    check('hides', await chrome.evaluate(`!hudml.find('#a').checkVisibility({ visibilityProperty: true })`))
+    check('hides', await chrome.evaluate(`!simpleHtmlUi.find('#a').checkVisibility({ visibilityProperty: true })`))
     await gd('set("visible", true)')
     await frames()
-    check('shows', await chrome.evaluate(`hudml.find('#a').checkVisibility({ visibilityProperty: true })`))
+    check('shows', await chrome.evaluate(`simpleHtmlUi.find('#a').checkVisibility({ visibilityProperty: true })`))
     await gd('panel.set("size", Vector2(200, 300))')
     await gd(q('a') + '.set_style("width", "50vw")')
     close('the size of the panel', await rect('a'), [0, 0, 100, 50])
     await gd('panel.set("size", Vector2(400, 300))')
     await frames()
     // The background of the body covers the whole page, even if the body does not.
-    const color = (x, y) => chrome.evaluate(`hudml.color_at(${at(x, y)})`)
+    const color = (x, y) => chrome.evaluate(`simpleHtmlUi.color_at(${at(x, y)})`)
     same('background', [await color(200, 20), await color(200, 250)], ['rgb(17, 34, 51)', 'rgb(17, 34, 51)'])
     await gd('panel.query("body").set_style("background", "#456")')
     same('another background', await color(200, 250), 'rgb(68, 85, 102)')
@@ -351,7 +351,7 @@ const TESTS = {
     await clickOn('link'); await sleep(200)
     check('links do not leave the game', !(await chrome.evaluate('location.href')).includes('example'))
     for (const type of ['auxclick', 'click']) {
-      const prevented = await chrome.evaluate(`!hudml.find('#link').dispatchEvent(new MouseEvent('${type}', { button: 1, bubbles: true, composed: true, cancelable: true }))`)
+      const prevented = await chrome.evaluate(`!simpleHtmlUi.find('#link').dispatchEvent(new MouseEvent('${type}', { button: 1, bubbles: true, composed: true, cancelable: true }))`)
       check(type + ' on a link', prevented)
     }
     await gd(q('box') + `.set_attr("srcset", "http://example.com/x.png 1x")`)
@@ -375,12 +375,12 @@ const TESTS = {
   },
 
   async viewports() {
-    const box = () => chrome.evaluate(`(r => r && [r.x, r.y, r.width, r.height])(hudml.find('#in')?.getBoundingClientRect())`)
+    const box = () => chrome.evaluate(`(r => r && [r.x, r.y, r.width, r.height])(simpleHtmlUi.find('#in')?.getBoundingClientRect())`)
     await gd('add_viewport(true)'); await frames(5)
     close('in a container', await box(), [...at(30, 40), 100 * SCALE, 50 * SCALE])
     await gd('remove_viewport()'); await frames(5)
     await gd('add_viewport(false)'); await frames(5)
-    check('in none', await chrome.evaluate(`!hudml.find('#in').checkVisibility({ visibilityProperty: true })`) && logged('in a viewport of its own'))
+    check('in none', await chrome.evaluate(`!simpleHtmlUi.find('#in').checkVisibility({ visibilityProperty: true })`) && logged('in a viewport of its own'))
     await gd('remove_viewport()'); await frames(5)
   },
 
@@ -395,7 +395,7 @@ const TESTS = {
 
   async paused() {
     await load('<button id="b" style="position:absolute;left:10px;top:10px;width:100px;height:50px">B</button>')
-    const left = () => chrome.evaluate(`hudml.find('#b').getBoundingClientRect().x`)
+    const left = () => chrome.evaluate(`simpleHtmlUi.find('#b').getBoundingClientRect().x`)
     const before = await left()
     await gd('get_tree().set("paused", true)')
     await gd('panel.set("position", Vector2(140, 50))'); await frames()
@@ -415,7 +415,7 @@ const TESTS = {
     await chrome.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 2, mobile: false })
     await sleep(700)
     same('the canvas is sharp', await chrome.evaluate(`document.querySelector('canvas').width`), WIDTH * 2)
-    const box = await chrome.evaluate(`(r => [r.x, r.y, r.width, r.height])(hudml.find('#b').getBoundingClientRect())`)
+    const box = await chrome.evaluate(`(r => [r.x, r.y, r.width, r.height])(simpleHtmlUi.find('#b').getBoundingClientRect())`)
     close('pages are as big as before', box, [...at(10, 10), 100 * SCALE, 50 * SCALE])
     await gd('forget()')
     await clickOn('b')
@@ -437,12 +437,12 @@ const TESTS = {
   async several() {
     await load('<body style="margin:0"><div id="one" style="height:50px;background:#f00"></div>')
     await gd('add_second()'); await frames()
-    const top = () => chrome.evaluate(`hudml.color_at(${at(100, 20)})`)
+    const top = () => chrome.evaluate(`simpleHtmlUi.color_at(${at(100, 20)})`)
     same('a later panel is on top', await top(), 'rgb(0, 0, 255)')
     await gd('move_child(panel, -1)'); await frames()
     same('in the order of the tree', await top(), 'rgb(255, 0, 0)')
     await gd('remove_second()'); await frames(5)
-    same('gone', await chrome.evaluate('hudml.panels.size'), 1)
+    same('gone', await chrome.evaluate('simpleHtmlUi.panels.size'), 1)
   },
 }
 

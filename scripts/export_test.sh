@@ -8,10 +8,10 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 cp -R tests/export "$dir/game"
 mkdir -p "$dir/game/addons" "$dir/out"
-cp -R demo/addons/hudml "$dir/game/addons/"
+cp -R demo/addons/simple_html_ui "$dir/game/addons/"
 
 case "$(uname)" in
-  Darwin) platform=macOS; arch=universal; game="$dir/out/game.app"; run="$game/Contents/MacOS/HUDML export test" ;;
+  Darwin) platform=macOS; arch=universal; game="$dir/out/game.app"; run="$game/Contents/MacOS/Simple HTML UI export test" ;;
   *)      platform=Linux; arch="$(uname -m | sed s/aarch64/arm64/)"; game="$dir/out/game"; run="$game" ;;
 esac
 
@@ -32,7 +32,7 @@ export_path=""
 [preset.0.options]
 
 binary_format/architecture="$arch"
-application/bundle_identifier="com.example.hudml"
+application/bundle_identifier="com.example.simple-html-ui"
 codesign/codesign=1
 texture_format/s3tc_bptc=true
 texture_format/etc2_astc=true
@@ -49,7 +49,7 @@ fail() {
 
 "$godot" --headless --path "$dir/game" --import > "$dir/log" 2>&1 || fail
 export_game scenes
-grep -q "HUDML: the game will not work" "$dir/log" || fail
+grep -q "Simple HTML UI: the game will not work" "$dir/log" || fail
 export_game all_resources
 perl -e 'alarm 60; exec @ARGV' "$run" --headless > "$dir/log" 2>&1 || fail
 ! grep -q "cannot load" "$dir/log" || fail

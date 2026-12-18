@@ -18,7 +18,7 @@ godot() {
   fi
 }
 
-cargo test -q -p hudml-core
+cargo test -q -p simple-html-ui-core
 godot --headless --import # finds new script classes
 for method in forward_plus gl_compatibility; do
   for test in panel_test api_test input_test forms_test world_test redraw_test; do

@@ -12,15 +12,15 @@ mkdir -p "$out"
 case "$1" in
   windows)
     # Without this, players would have to install Microsoft's Visual C++ runtime.
-    RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked -p hudml --profile "$profile" --target x86_64-pc-windows-msvc
-    cp "target/x86_64-pc-windows-msvc/$profile/hudml.dll" "$out/hudml.windows.x86_64.dll"
+    RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked -p simple_html_ui --profile "$profile" --target x86_64-pc-windows-msvc
+    cp "target/x86_64-pc-windows-msvc/$profile/simple_html_ui.dll" "$out/simple_html_ui.windows.x86_64.dll"
     ;;
 
   linux)
     # The oldest glibc that Godot itself runs with.
-    cargo zigbuild --locked -p hudml --profile "$profile" --target x86_64-unknown-linux-gnu.2.28
-    lib="$out/libhudml.linux.x86_64.so"
-    cp "target/x86_64-unknown-linux-gnu/$profile/libhudml.so" "$lib"
+    cargo zigbuild --locked -p simple_html_ui --profile "$profile" --target x86_64-unknown-linux-gnu.2.28
+    lib="$out/libsimple_html_ui.linux.x86_64.so"
+    cp "target/x86_64-unknown-linux-gnu/$profile/libsimple_html_ui.so" "$lib"
     newest="$(LC_ALL=C readelf -V "$lib" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
     echo "needs $newest"
     [ "$(printf '%s\n' "$newest" GLIBC_2.28 | sort -V | tail -1)" = GLIBC_2.28 ] || exit 1
@@ -29,13 +29,13 @@ case "$1" in
   macos)
     export MACOSX_DEPLOYMENT_TARGET=11.0
     for target in aarch64-apple-darwin x86_64-apple-darwin; do
-      cargo build --locked -p hudml --profile "$profile" --target "$target"
+      cargo build --locked -p simple_html_ui --profile "$profile" --target "$target"
     done
-    framework="$out/libhudml.macos.framework"
+    framework="$out/libsimple_html_ui.macos.framework"
     mkdir -p "$framework/Resources"
-    lipo -create -output "$framework/libhudml.macos" \
-      "target/aarch64-apple-darwin/$profile/libhudml.dylib" "target/x86_64-apple-darwin/$profile/libhudml.dylib"
-    install_name_tool -id @rpath/libhudml.macos.framework/libhudml.macos "$framework/libhudml.macos"
+    lipo -create -output "$framework/libsimple_html_ui.macos" \
+      "target/aarch64-apple-darwin/$profile/libsimple_html_ui.dylib" "target/x86_64-apple-darwin/$profile/libsimple_html_ui.dylib"
+    install_name_tool -id @rpath/libsimple_html_ui.macos.framework/libsimple_html_ui.macos "$framework/libsimple_html_ui.macos"
     version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
     cat > "$framework/Resources/Info.plist" <<END
 <?xml version="1.0" encoding="UTF-8"?>
@@ -44,9 +44,9 @@ case "$1" in
 <dict>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundlePackageType</key><string>FMWK</string>
-	<key>CFBundleIdentifier</key><string>io.github.cosmowake.hudml</string>
-	<key>CFBundleName</key><string>HUDML</string>
-	<key>CFBundleExecutable</key><string>libhudml.macos</string>
+	<key>CFBundleIdentifier</key><string>io.github.cosmowake.simple-html-ui</string>
+	<key>CFBundleName</key><string>Simple HTML UI</string>
+	<key>CFBundleExecutable</key><string>libsimple_html_ui.macos</string>
 	<key>CFBundleShortVersionString</key><string>$version</string>
 	<key>CFBundleVersion</key><string>$version</string>
 	<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>

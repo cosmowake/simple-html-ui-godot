@@ -1,5 +1,5 @@
 @tool
-@icon("res://addons/hudml/icon.svg")
+@icon("res://addons/simple_html_ui/icon.svg")
 class_name HtmlPanel
 extends Control
 ## Shows an HTML page: a menu, a HUD, an inventory.
@@ -29,7 +29,7 @@ signal loaded
 signal load_failed(message: String)
 
 const _SECONDS_BETWEEN_CHECKS := 0.5
-const _WebPanel := preload("res://addons/hudml/web/web_panel.gd")
+const _WebPanel := preload("res://addons/simple_html_ui/web/web_panel.gd")
 
 ## The page to show.
 @export_file("*.html") var source := "":
@@ -74,7 +74,7 @@ func _init() -> void:
 	elif ClassDB.class_exists(&"HtmlPanelNative"):
 		_native = ClassDB.instantiate(&"HtmlPanelNative")
 	else:
-		push_error("HUDML does not support this platform: %s" % OS.get_name())
+		push_error("Simple HTML UI does not support this platform: %s" % OS.get_name())
 		return
 	_native.set_anchors_preset(PRESET_FULL_RECT)
 	_native.connect(&"dom_event", _on_dom_event)

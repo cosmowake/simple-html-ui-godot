@@ -26,7 +26,7 @@ use taffy::{
 
 pub(crate) mod construct;
 pub(crate) mod damage;
-mod ellipsis; // HUDML
+mod ellipsis; // Simple HTML UI
 pub(crate) mod inline;
 pub(crate) mod list;
 pub(crate) mod paint_tree;

@@ -11,7 +11,7 @@ mod keys;
 mod panel;
 mod shell;
 
-struct HudmlExtension;
+struct SimpleHtmlUiExtension;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for HudmlExtension {}
+unsafe impl ExtensionLibrary for SimpleHtmlUiExtension {}

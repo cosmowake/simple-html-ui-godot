@@ -88,7 +88,7 @@ fn bench(page: &str, fonts: &[String]) {
     let bottom = scene.commands.iter().filter_map(|c| match c { RenderCommand::GlyphRun(r) => Some(r.transform.translation().y), _ => None }).fold(0.0, f64::max);
     println!("lowest text run at y={bottom:.0} of {h}");
 
-    let mut builder = hudml_core::SceneBuilder::new();
+    let mut builder = simple_html_ui_core::SceneBuilder::new();
     let mut build = |doc: &mut HtmlDocument| {
         blitz_paint::paint_scene(&mut builder, doc, scale as f64, w, h, 0, 0);
         builder.take()
@@ -98,8 +98,8 @@ fn bench(page: &str, fonts: &[String]) {
         let (mut m, mut tris, mut g) = (0, 0, 0);
         for op in &b.ops {
             match op {
-                hudml_core::display_list::Op::Mesh(x) => { m += 1; tris += x.merge().positions.len() / 3 }
-                hudml_core::display_list::Op::Glyphs(_) => g += 1,
+                simple_html_ui_core::display_list::Op::Mesh(x) => { m += 1; tris += x.merge().positions.len() / 3 }
+                simple_html_ui_core::display_list::Op::Glyphs(_) => g += 1,
             }
         }
         println!("canvas item {i}: clip {:?}  meshes {m} ({tris} triangles)  glyph runs {g}", b.clip);
@@ -112,9 +112,9 @@ fn bench(page: &str, fonts: &[String]) {
             RenderCommand::BoxShadow(_) => "shadow",
             _ => continue,
         };
-        let mut b = hudml_core::SceneBuilder::new();
+        let mut b = simple_html_ui_core::SceneBuilder::new();
         Scene { commands: vec![c.clone()], ..Scene::new() }.replay(&mut b, Default::default());
-        let n: usize = b.take().batches.iter().flat_map(|b| &b.ops).map(|o| match o { hudml_core::display_list::Op::Mesh(m) => m.merge().positions.len() / 3, _ => 0 }).sum();
+        let n: usize = b.take().batches.iter().flat_map(|b| &b.ops).map(|o| match o { simple_html_ui_core::display_list::Op::Mesh(m) => m.merge().positions.len() / 3, _ => 0 }).sum();
         let e = kinds.entry(kind).or_default();
         e.0 += 1;
         e.1 += n;

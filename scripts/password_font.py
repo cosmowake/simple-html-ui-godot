@@ -34,7 +34,7 @@ font.font["cmap"].tables = [everything]
 font.setupGlyf({".notdef": circle(), "dot": circle()})
 font.setupHorizontalMetrics({".notdef": (ADVANCE, X - R), "dot": (ADVANCE, X - R)})
 font.setupHorizontalHeader(ascent=1069, descent=-293)  # as in Noto Sans, so that fields are as high
-font.setupNameTable({"familyName": "hudml-password", "styleName": "Regular"})
+font.setupNameTable({"familyName": "shui-password", "styleName": "Regular"})
 font.setupOS2(sTypoAscender=1069, sTypoDescender=-293, usWinAscent=1069, usWinDescent=293)
 font.setupPost()
 font.save("crates/gdext/fonts/password.ttf")

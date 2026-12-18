@@ -1568,7 +1568,7 @@ impl Node {
             return None;
         }
 
-        // HUDML: what is scrolled out of a box, or cut off by it, cannot be hit. The root element and
+        // Simple HTML UI: what is scrolled out of a box, or cut off by it, cannot be hit. The root element and
         // body do not cut anything off: their overflow belongs to the viewport.
         let cuts_off = !matches!(
             self.element_data().map(|el| &*el.name.local),

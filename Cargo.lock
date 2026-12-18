@@ -771,38 +771,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hudml"
-version = "0.1.0"
-dependencies = [
- "blitz-dom",
- "blitz-html",
- "blitz-paint",
- "blitz-traits",
- "cursor-icon",
- "data-url",
- "godot",
- "hudml-core",
- "keyboard-types",
- "parley",
- "peniko",
- "percent-encoding",
- "stylo",
-]
-
-[[package]]
-name = "hudml-core"
-version = "0.1.0"
-dependencies = [
- "anyrender",
- "cssparser",
- "lyon_tessellation",
- "peniko",
- "skrifa",
- "stylo",
- "url",
-]
-
-[[package]]
 name = "icu_collections"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1507,9 +1475,9 @@ dependencies = [
  "blitz-html",
  "blitz-paint",
  "blitz-traits",
- "hudml-core",
  "parley",
  "peniko",
+ "simple-html-ui-core",
 ]
 
 [[package]]
@@ -1737,6 +1705,38 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simple-html-ui-core"
+version = "0.1.0"
+dependencies = [
+ "anyrender",
+ "cssparser",
+ "lyon_tessellation",
+ "peniko",
+ "skrifa",
+ "stylo",
+ "url",
+]
+
+[[package]]
+name = "simple_html_ui"
+version = "0.1.0"
+dependencies = [
+ "blitz-dom",
+ "blitz-html",
+ "blitz-paint",
+ "blitz-traits",
+ "cursor-icon",
+ "data-url",
+ "godot",
+ "keyboard-types",
+ "parley",
+ "peniko",
+ "percent-encoding",
+ "simple-html-ui-core",
+ "stylo",
+]
 
 [[package]]
 name = "simplecss"

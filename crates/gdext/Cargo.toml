@@ -1,5 +1,5 @@
 [package]
-name = "hudml"
+name = "simple_html_ui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 godot.workspace = true
-hudml-core = { path = "../core" }
+simple-html-ui-core = { path = "../core" }
 blitz-dom.workspace = true
 blitz-html.workspace = true
 blitz-traits.workspace = true

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs a zip made by package.sh into a new project, and opens a page there. Needs no graphics card.
-# Usage: GODOT=<path> scripts/smoke_test.sh dist/hudml-0.1.0.zip
+# Usage: GODOT=<path> scripts/smoke_test.sh dist/simple-html-ui-0.1.0.zip
 set -eu
 zip="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd "$(dirname "$0")/.."

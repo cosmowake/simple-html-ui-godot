@@ -1,6 +1,6 @@
 extends Control
 # Does what HtmlPanelNative does, on the web: there the browser itself shows pages, in a layer over the
-# game. hudml.js is the other half of this.
+# game. simple_html_ui.js is the other half of this.
 
 signal dom_event(type: StringName, element: RefCounted, detail: Dictionary)
 signal loaded
@@ -8,14 +8,14 @@ signal load_failed(message: String)
 @warning_ignore("unused_signal")
 signal drawn
 
-const _WebElement := preload("res://addons/hudml/web/web_element.gd")
-const _FOLDER := "res://addons/hudml/web/"
+const _WebElement := preload("res://addons/simple_html_ui/web/web_element.gd")
+const _FOLDER := "res://addons/simple_html_ui/web/"
 const _DIRECTIONS := {&"ui_left": "left", &"ui_right": "right", &"ui_up": "up", &"ui_down": "down"}
 const _BUTTONS: Array[MouseButton] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT]
 # Where Godot has another name than browsers.
 const _KEYS := {" ": "Space", "ArrowLeft": "Left", "ArrowRight": "Right", "ArrowUp": "Up", "ArrowDown": "Down", "Control": "Ctrl"}
 
-static var _hudml: JavaScriptObject
+static var _browser: JavaScriptObject
 static var _on_read: JavaScriptObject # callbacks stop when nothing refers to them
 static var _files: PackedStringArray = []
 static var _all: Array[Control] = []
@@ -43,16 +43,16 @@ var _grabbing := false
 
 func _init() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
-	if not _hudml:
-		JavaScriptBridge.eval(FileAccess.get_file_as_string(_FOLDER + "hudml.js"), true)
-		_hudml = JavaScriptBridge.get_interface("hudml")
-		if not _hudml:
-			push_error("HUDML: cannot run JavaScript")
+	if not _browser:
+		JavaScriptBridge.eval(FileAccess.get_file_as_string(_FOLDER + "simple_html_ui.js"), true)
+		_browser = JavaScriptBridge.get_interface("simpleHtmlUi")
+		if not _browser:
+			push_error("Simple HTML UI: cannot run JavaScript")
 			return
 		_on_read = JavaScriptBridge.create_callback(_read_for_browser)
-		_hudml.start(_on_read, FileAccess.get_file_as_string(_FOLDER + "forms.css"))
+		_browser.start(_on_read, FileAccess.get_file_as_string(_FOLDER + "forms.css"))
 	_on_event = JavaScriptBridge.create_callback(_on_js_event)
-	js = _hudml.create(_on_event)
+	js = _browser.create(_on_event)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and js:
@@ -152,7 +152,7 @@ static func _read_for_browser(args: Array) -> void:
 		push_error("HtmlPanel: cannot load %s: %s (used by %s)" % [path.left(120), why, args[1]])
 	elif not _files.has(path):
 		_files.append(path)
-	_hudml.answer = Marshalls.raw_to_base64(bytes) if bytes else ""
+	_browser.answer = Marshalls.raw_to_base64(bytes) if bytes else ""
 
 func get_files() -> PackedStringArray:
 	return _files

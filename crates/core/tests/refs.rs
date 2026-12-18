@@ -1,4 +1,4 @@
-use hudml_core::refs::refs;
+use simple_html_ui_core::refs::refs;
 
 #[test]
 fn finds_what_a_page_names() {

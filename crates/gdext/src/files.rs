@@ -104,7 +104,7 @@ pub fn is_checking() -> bool {
 
 /// `before` is the number of lines in the file before the stylesheet.
 pub fn warn_about_css(css: &str, path: &str, before: u32) {
-    for p in hudml_core::css::problems(css) {
+    for p in simple_html_ui_core::css::problems(css) {
         godot_warn!("{path}:{}: {}", p.line + before, p.message);
     }
 }

@@ -5,17 +5,17 @@ cd "$(dirname "$0")/.."
 PATH="$HOME/.cargo/bin:$PATH"
 mode="${1:-debug}"
 case "$mode" in
-  debug)   cargo build -p hudml ;;
-  release) cargo build -p hudml --release ;;
-  dist)    cargo build -p hudml --profile dist ;;
+  debug)   cargo build -p simple_html_ui ;;
+  release) cargo build -p simple_html_ui --release ;;
+  dist)    cargo build -p simple_html_ui --profile dist ;;
   *) echo "usage: $0 [debug|release|dist]" >&2; exit 2 ;;
 esac
 case "$(uname)" in
-  Darwin) lib=libhudml.dylib; out=libhudml.macos.dylib ;;
-  Linux)  lib=libhudml.so;    out=libhudml.linux.so ;;
-  *)      lib=hudml.dll;      out=hudml.windows.dll ;;
+  Darwin) lib=libsimple_html_ui.dylib; out=libsimple_html_ui.macos.dylib ;;
+  Linux)  lib=libsimple_html_ui.so;    out=libsimple_html_ui.linux.so ;;
+  *)      lib=simple_html_ui.dll;      out=simple_html_ui.windows.dll ;;
 esac
-out="demo/addons/hudml/bin/$out"
+out="demo/addons/simple_html_ui/bin/$out"
 # Replace rather than overwrite: macOS kills a process whose mapped, signed library changes in place.
 rm -f "$out"
 cp "target/$mode/$lib" "$out"

@@ -2743,7 +2743,7 @@ impl BaseDocument {
             return rects.reduce(BoundingRect::union);
         }
 
-        // HUDML: what is inside a box scrolls, the box itself stays.
+        // Simple HTML UI: what is inside a box scrolls, the box itself stays.
         let own_scroll = self.get_node(node_id)?.scroll_offset();
         let (pos, layout) = self.physical_unrounded_geometry(node_id);
         let size = layout.size;

@@ -15,7 +15,7 @@ use godot::{
     global::MouseButton,
     prelude::*,
 };
-use hudml_core::SceneBuilder;
+use simple_html_ui_core::SceneBuilder;
 use keyboard_types::Modifiers;
 
 use crate::{element::HtmlElement, emitter::Emitter, files, focus, forms, input::InputState, keys, shell::Shell};

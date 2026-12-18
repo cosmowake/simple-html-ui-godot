@@ -23,7 +23,7 @@ export function serve(dir) {
 }
 
 export async function open(url, { width = 1000, height = 700, scale = 1 } = {}) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hudml-chrome-'))
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'simple-html-ui-chrome-'))
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
   const address = await new Promise((done, fail) => {

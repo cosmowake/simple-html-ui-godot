@@ -3,7 +3,7 @@
 use std::sync::{Arc, LazyLock};
 
 use anyrender::{AntiAliasing, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect, PaintRef, PaintScene, filters::FilterEffect};
-use hudml_core::{SceneBuilder, display_list::{DisplayList, Mesh, Op}};
+use simple_html_ui_core::{SceneBuilder, display_list::{DisplayList, Mesh, Op}};
 use peniko::{
     BlendMode, Blob, Color, Extend, Fill, FontData, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality,
     kurbo::{Affine, BezPath, Rect, RoundedRect, Shape, Stroke, Vec2},
@@ -632,7 +632,7 @@ fn picture(quality: ImageQuality, width: f64) -> DisplayList {
     paint(|s| fill(s, &RoundedRect::new(0., 0., width, 2., 0.3), brush.as_ref()))
 }
 
-fn texture(list: &DisplayList) -> hudml_core::display_list::Texture {
+fn texture(list: &DisplayList) -> simple_html_ui_core::display_list::Texture {
     meshes(list).next().unwrap().texture.unwrap()
 }
 

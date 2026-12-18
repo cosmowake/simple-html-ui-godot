@@ -1,14 +1,37 @@
+# Rust
 /target/
-.DS_Store
+
+# Libraries and archives: scripts/build.sh and scripts/package.sh make them
+/demo/addons/simple_html_ui/bin/*
+!/demo/addons/simple_html_ui/bin/.gitkeep
+/dist/
+*.pdb
+
 # Godot
 .godot/
 *.translation
+*.tmp
 export_presets.cfg
-# Built libraries are produced by scripts/build.sh, never committed
-demo/addons/hudml/bin/*
-!demo/addons/hudml/bin/.gitkeep
+export_credentials.cfg
+
 # Made by demo/tests/glyphs.gd and compare_glyphs.gd
 /tests/glyphs/*.png
 /tests/pages/ref/*_godot.png
 /tests/pages/ref/*_sheet.png
-/dist/
+
+# Python and Node
+__pycache__/
+.venv/
+node_modules/
+
+# Systems and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Nothing secret belongs here
+.env
+*.keystore
+*.p12

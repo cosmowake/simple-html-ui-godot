@@ -291,7 +291,7 @@ impl selectors::Element for BlitzNode<'_> {
             NonTSPseudoClass::FocusWithin => {
                 self.element_state().contains(ElementState::FOCUS_WITHIN)
             }
-            // HUDML: this was always false.
+            // Simple HTML UI: this was always false.
             NonTSPseudoClass::FocusVisible => {
                 self.element_state().contains(ElementState::FOCUSRING)
             }

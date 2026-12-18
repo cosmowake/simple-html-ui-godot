@@ -11,7 +11,7 @@ trap 'rm -rf "$dir"' EXIT
 export_game() {
   cp -R "tests/$1" "$dir/$1"
   mkdir -p "$dir/$1/addons" "$dir/$1-out"
-  cp -R demo/addons/hudml "$dir/$1/addons/"
+  cp -R demo/addons/simple_html_ui "$dir/$1/addons/"
   cat > "$dir/$1/export_presets.cfg" <<END
 [preset.0]
 

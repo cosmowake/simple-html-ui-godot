@@ -115,7 +115,7 @@ pub(crate) fn build_inline_layout_into(
         );
     }
 
-    text_layout.shortened = None; // HUDML
+    text_layout.shortened = None; // Simple HTML UI
     text_layout.text = builder.build_into(&mut text_layout.layout);
     return;
 

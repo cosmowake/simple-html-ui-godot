@@ -229,7 +229,7 @@ impl HtmlElement {
             return;
         }
         if files::is_checking() {
-            for p in hudml_core::css::problems(&format!("a {{ {name}: {value} }}")) {
+            for p in simple_html_ui_core::css::problems(&format!("a {{ {name}: {value} }}")) {
                 godot_warn!("HtmlElement.set_style: {}", p.message);
             }
         }

@@ -7,22 +7,22 @@ use godot::{
     classes::{editor_export_preset::ExportFilter, DirAccess, EditorExportPlugin, EditorPlugin, FileAccess, IEditorExportPlugin, IEditorPlugin},
     prelude::*,
 };
-use hudml_core::refs::refs;
+use simple_html_ui_core::refs::refs;
 
 use crate::files;
 
 /// Godot turns this on by itself.
 #[derive(GodotClass)]
 #[class(tool, init, base = EditorPlugin, internal)]
-struct HudmlEditorPlugin {
-    export: Option<Gd<HudmlExportPlugin>>,
+struct SimpleHtmlUiEditorPlugin {
+    export: Option<Gd<SimpleHtmlUiExportPlugin>>,
     base: Base<EditorPlugin>,
 }
 
 #[godot_api]
-impl IEditorPlugin for HudmlEditorPlugin {
+impl IEditorPlugin for SimpleHtmlUiEditorPlugin {
     fn enter_tree(&mut self) {
-        let plugin = HudmlExportPlugin::new_gd();
+        let plugin = SimpleHtmlUiExportPlugin::new_gd();
         self.base_mut().add_export_plugin(&plugin);
         self.export = Some(plugin);
     }
@@ -36,14 +36,14 @@ impl IEditorPlugin for HudmlEditorPlugin {
 
 #[derive(GodotClass)]
 #[class(tool, init, base = EditorExportPlugin, internal)]
-struct HudmlExportPlugin {
+struct SimpleHtmlUiExportPlugin {
     base: Base<EditorExportPlugin>,
 }
 
 #[godot_api]
-impl IEditorExportPlugin for HudmlExportPlugin {
+impl IEditorExportPlugin for SimpleHtmlUiExportPlugin {
     fn get_name(&self) -> GString {
-        "HUDML".into()
+        "Simple HTML UI".into()
     }
 
     // Required, but never called: this plugin customizes nothing.
@@ -62,7 +62,7 @@ impl IEditorExportPlugin for HudmlExportPlugin {
     fn export_begin(&mut self, features: PackedStringArray, _is_debug: bool, _path: GString, _flags: u32) {
         let preset = self.base().get_export_preset();
         if preset.as_ref().is_some_and(|p| p.get_export_filter() == ExportFilter::EXPORT_SELECTED_SCENES) {
-            godot_error!("HUDML: the game will not work, because Godot leaves all GDExtensions out of games \
+            godot_error!("Simple HTML UI: the game will not work, because Godot leaves all GDExtensions out of games \
                 exported with \"Export selected scenes\". Choose another Export Mode.");
         }
         let mut pages = vec![];
@@ -86,11 +86,11 @@ impl IEditorExportPlugin for HudmlExportPlugin {
         }
         if features.contains("web") {
             // Games for the web have no native code: there a browser shows the pages.
-            let script = FileAccess::get_file_as_bytes("res://addons/hudml/web/hudml.js");
+            let script = FileAccess::get_file_as_bytes("res://addons/simple_html_ui/web/simple_html_ui.js");
             let forms = PackedByteArray::from(include_bytes!("forms.css").as_slice());
             let [regular, bold] = files::FONTS.map(PackedByteArray::from);
-            for (name, bytes) in [("hudml.js", script), ("forms.css", forms), ("NotoSans-Regular.ttf", regular), ("NotoSans-Bold.ttf", bold)] {
-                self.base_mut().add_file(&format!("res://addons/hudml/web/{name}"), &bytes, false);
+            for (name, bytes) in [("simple_html_ui.js", script), ("forms.css", forms), ("NotoSans-Regular.ttf", regular), ("NotoSans-Bold.ttf", bold)] {
+                self.base_mut().add_file(&format!("res://addons/simple_html_ui/web/{name}"), &bytes, false);
             }
         }
     }

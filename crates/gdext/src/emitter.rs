@@ -14,7 +14,7 @@ use godot::{
     },
     prelude::*,
 };
-use hudml_core::display_list::{DisplayList, GlyphRun, MeshOp, Op, Texture};
+use simple_html_ui_core::display_list::{DisplayList, GlyphRun, MeshOp, Op, Texture};
 use peniko::{FontData, ImageAlphaType, ImageFormat, kurbo::{Affine, Point, Rect}};
 
 /// Font sizes are rounded to a quarter of a pixel, or animating one would fill the cache.

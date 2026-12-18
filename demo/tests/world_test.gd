@@ -33,7 +33,7 @@ func _run() -> bool:
 	return true
 
 func _make(heard: Array) -> Variant:
-	var script: GDScript = load("res://addons/hudml/html_world_panel.gd")
+	var script: GDScript = load("res://addons/simple_html_ui/html_world_panel.gd")
 	var out: Variant = script.new()
 	out.page_size = Vector2i(400, 300)
 	out.pixel_size = 0.01

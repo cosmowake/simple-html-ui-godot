@@ -1,5 +1,5 @@
 @tool
-@icon("res://addons/hudml/icon.svg")
+@icon("res://addons/simple_html_ui/icon.svg")
 class_name HtmlWorldPanel
 extends Node3D
 ## Shows an HTML page in the 3D world: a screen, a sign, a health bar above a head.

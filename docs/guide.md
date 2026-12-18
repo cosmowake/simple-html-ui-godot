@@ -124,14 +124,14 @@ The page is drawn again only when it changes.
 ## On the web
 
 Export as usual. Games for the web have no native plugins: there the browser shows your pages itself, in a layer over the
-game. Godot warns that HUDML has no "wasm32" library, which does not matter.
+game. Godot warns that Simple HTML UI has no "wasm32" library, which does not matter.
 
 Your pages and scripts stay the same, but:
 
 - Pages are above everything that Godot draws. They cover one another in the order of canvas layers and the scene tree.
 - `HtmlWorldPanel` shows nothing, and neither does a panel in a `SubViewport` without a `SubViewportContainer`.
 - Of a panel's color (`modulate`), only the opacity counts.
-- Browsers know more CSS than HUDML does elsewhere. If your game is for other systems too, look at it there.
+- Browsers know more CSS than Simple HTML UI does elsewhere. If your game is for other systems too, look at it there.
 
 ## Changes as you save
 

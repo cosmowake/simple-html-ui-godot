@@ -32,7 +32,7 @@ jobs:
       - if: matrix.system == 'linux'
         run: |
           pip install --user --break-system-packages ziglang cargo-zigbuild
-          cargo test --locked -p hudml-core
+          cargo test --locked -p simple-html-ui-core
       - run: scripts/build_dist.sh ${{ matrix.system }}
       - uses: actions/upload-artifact@v7
         with:
@@ -55,7 +55,7 @@ jobs:
       - run: scripts/package.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: hudml
+          name: simple-html-ui
           path: dist/*.zip
           if-no-files-found: error
 
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: hudml
+          name: simple-html-ui
           path: dist
       - run: |
           curl -fsSLo godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v${GODOT_VERSION}_${{ matrix.file }}"
@@ -93,8 +93,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: hudml
-      - run: gh release create "$GITHUB_REF_NAME" --draft --title "HUDML ${GITHUB_REF_NAME#v}" hudml-*.zip
+          name: simple-html-ui
+      - run: gh release create "$GITHUB_REF_NAME" --draft --title "Simple HTML UI ${GITHUB_REF_NAME#v}" simple-html-ui-*.zip
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

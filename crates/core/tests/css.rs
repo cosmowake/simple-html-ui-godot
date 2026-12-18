@@ -1,6 +1,6 @@
 //! Finds mistakes in stylesheets.
 
-use hudml_core::css::problems;
+use simple_html_ui_core::css::problems;
 
 fn lines(css: &str) -> Vec<u32> {
     problems(css).iter().map(|p| p.line).collect()

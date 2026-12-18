@@ -1,0 +1,10 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.6"
+reloadable = true
+
+[libraries]
+; Made by scripts/build.sh. What people download has packaging/simple_html_ui.gdextension instead.
+windows = "bin/simple_html_ui.windows.dll"
+linux = "bin/libsimple_html_ui.linux.so"
+macos = "bin/libsimple_html_ui.macos.dylib"

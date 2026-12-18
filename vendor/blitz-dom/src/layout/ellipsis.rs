@@ -1,4 +1,4 @@
-//! HUDML: `text-overflow: ellipsis`, for lines that only have text in them.
+//! Simple HTML UI: `text-overflow: ellipsis`, for lines that only have text in them.
 
 use blitz_traits::node_id::NodeId;
 use parley::{Layout, WhiteSpaceCollapse};
