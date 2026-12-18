@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 cp -R tests/export/. "$dir"
-(cd "$dir" && unzip -q "$zip")
+cd "$dir"
+if command -v unzip > /dev/null; then unzip -q "$zip"; else 7z x "$zip" > /dev/null; fi # GitHub's Windows has no unzip
 "${GODOT:-godot}" --headless --path "$dir" --import > "$dir/log" 2>&1 || { cat "$dir/log"; exit 1; }
 "${GODOT:-godot}" --headless --path "$dir" > "$dir/log" 2>&1 || true
 grep -q "GAME: OK" "$dir/log" || { cat "$dir/log"; exit 1; }
